@@ -168,6 +168,7 @@ class Api:
     def __init__(self, cfg: Config) -> None:
         self.cfg = cfg
         self.activity = []
+        self.pending = None
         self.client = GigaChatClient(cfg)
         self.conn = open_db(check_same_thread=False)
         self.current: Optional[int] = None
@@ -322,6 +323,7 @@ class Api:
 
         payload["plan"] = self._plan_payload()
         payload["activity"] = self.activity[-12:]
+        payload["pending"] = self.pending and {"id": self.pending["id"], "text": self._describe(self.pending["action"])}
 
         if self.current != self.last_sent:
             payload["loaded"] = self._messages(self.current)
@@ -435,6 +437,67 @@ class Api:
         if len(self.activity) > 30:
             self.activity = self.activity[-30:]
 
+    def _need_confirm(self, action: dict) -> bool:
+        kind = str(action.get("action") or "")
+        return kind in ("shell", "delete", "move", "install", "write")
+
+    def _describe(self, action: dict) -> str:
+        kind = str(action.get("action") or "")
+        if kind == "shell":
+            return f"выполнить в cmd: {action.get('arg')}"
+        if kind == "install":
+            return f"запустить установщик: {action.get('path')}"
+        if kind == "delete":
+            return f"удалить: {action.get('path')}"
+        if kind == "move":
+            return f"переместить: {action.get('src')} → {action.get('dst')}"
+        return f"{kind}: {action.get('path') or action.get('src') or ''}"
+
+    def _execute_action(self, action: dict) -> str:
+        kind = str(action.get("action") or "chat")
+        if kind == "shell":
+            return files_tool.run_shell(str(action.get("arg") or ""))
+        if kind == "write":
+            return files_tool.write_file(str(action.get("path") or ""), str(action.get("text") or ""))
+        if kind == "read":
+            return files_tool.read_file(str(action.get("path") or ""))
+        if kind == "copy":
+            return files_tool.copy_item(str(action.get("src") or ""), str(action.get("dst") or ""))
+        if kind == "move":
+            return files_tool.move_item(str(action.get("src") or ""), str(action.get("dst") or ""))
+        if kind == "delete":
+            return files_tool.delete_item(str(action.get("path") or ""))
+        if kind == "mkdir":
+            return files_tool.make_dir(str(action.get("path") or ""))
+        if kind == "install":
+            return files_tool.install(str(action.get("path") or ""))
+        return str(action.get("text") or "")
+
+    def confirm_action(self, pending_id: int, ok: bool) -> Dict[str, Any]:
+        pending = self.pending
+        if not pending or pending.get("id") != int(pending_id):
+            return {"ok": False}
+        self.pending = None
+        if not ok:
+            self._append_assistant("отменено")
+            return {"ok": True}
+        try:
+            result = self._execute_action(pending["action"])
+        except Exception as exc:  # noqa: BLE001
+            result = f"ошибка: {exc}"
+        self._append_assistant(result)
+        return {"ok": True}
+
+    def _append_assistant(self, text: str) -> None:
+        now = time.time()
+        self.conn.execute(
+            "INSERT INTO messages(chat_id, role, content, ts) VALUES(?, ?, ?, ?)",
+            (self.current, "assistant", text, now),
+        )
+        self.conn.execute("UPDATE chats SET updated = ? WHERE id = ?", (now, self.current))
+        self.conn.commit()
+        self.last_sent = None
+
     def _run_act(self, text: str, draft_id: int) -> None:
         conn = open_db()
         try:
@@ -450,6 +513,13 @@ class Api:
                 action = {"action": "chat", "text": raw}
 
             kind = str(action.get("action") or "chat")
+            if self._need_confirm(action) and meta_get(conn, "files_confirm") == "1":
+                self.pending = {"id": int(time.time() * 1000), "action": action}
+                describe = self._describe(action)
+                self.events.put(("pending", {"id": self.pending["id"], "text": describe}))
+                self._finish_local(conn, draft_id, "Нужно подтверждение: " + describe)
+                return
+
             self._log(kind + ": " + str(action.get("arg") or action.get("path") or ""), "run")
             if kind == "shell":
                 reply = files_tool.run_shell(str(action.get("arg") or ""))

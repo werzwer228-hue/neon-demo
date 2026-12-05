@@ -20,7 +20,8 @@
     background:#f7a8cb;overflow:hidden;
   }
   .wall{position:fixed;inset:-8vh -8vw;z-index:0;
-    background:
+    background-image:linear-gradient(rgba(255,214,233,.42), rgba(120,20,70,.34)), url("wall-phone.jpg");
+    background-size:cover;background-position:center 20%;background-repeat:no-repeat;
       radial-gradient(60% 50% at 18% 8%,#ffeaf5 0%,rgba(255,234,245,0) 70%),
       radial-gradient(52% 46% at 84% 6%,#ffc6e2 0%,rgba(255,198,226,0) 72%),
       radial-gradient(58% 52% at 72% 82%,#ff9fd0 0%,rgba(255,159,208,0) 70%),
@@ -169,6 +170,9 @@
   @keyframes pop{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:none}}
 
 
+  @media (min-width:900px){
+    .wall{background-image:linear-gradient(rgba(255,214,233,.38), rgba(120,20,70,.3)), url("wall-desktop.jpg");background-position:center 38%}
+  }
   .grain{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.16;mix-blend-mode:soft-light;
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");}
   .select{appearance:none;outline:none;cursor:pointer;padding-right:22px;font-family:inherit}
@@ -211,6 +215,12 @@
   .act-item.run .st{color:#b48a00}
   .act-item .cmd{font-family:Consolas,monospace;word-break:break-word}
 
+
+  .confirm{padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.35);display:flex;gap:10px;align-items:center}
+  .confirm-text{flex:1;font-size:13px;color:#5c1e3e}
+  .confirm-actions{display:flex;gap:8px}
+  .mini.ok{background:#e2549b;color:#fff;border-color:transparent}
+
   @media (max-width:820px){
     aside{display:none}
     .msg .bubble{max-width:94%}
@@ -235,7 +245,7 @@
 
   <div class="body">
     <section class="chat glass">
-      <div class="plan" id="planCard" style="display:none"><div class="plan-top"><span id="planTask"></span><span id="planPct"></span></div><div class="plan-bar"><i id="planFill"></i></div><div class="plan-steps" id="planSteps"></div></div><div class="messages" id="messages"></div><div class="scrollbar" id="scrollTrack"><div class="thumb" id="scrollThumb"></div></div>
+      <div class="plan" id="planCard" style="display:none"><div class="plan-top"><span id="planTask"></span><span id="planPct"></span></div><div class="plan-bar"><i id="planFill"></i></div><div class="plan-steps" id="planSteps"></div></div><div class="confirm" id="confirmCard" style="display:none"><div class="confirm-text" id="confirmText"></div><div class="confirm-actions"><button class="mini ok" id="confirmYes">подтвердить</button><button class="mini" id="confirmNo">отмена</button></div></div><div class="messages" id="messages"></div><div class="scrollbar" id="scrollTrack"><div class="thumb" id="scrollThumb"></div></div>
       <div class="composer">
         <textarea id="input" placeholder="Напиши что нужно… «напиши калькулятор на рабочий стол», «сделай таблицу продаж», «нарисуй закат»"></textarea>
         <button class="send" id="send" title="Отправить">➜</button>
@@ -523,6 +533,24 @@
     send();
   };
 
+
+  const confirmCard = document.getElementById('confirmCard');
+  let confirmId = null;
+  document.getElementById('confirmYes').onclick = () => {
+    if (confirmId) window.pywebview.api.confirm_action(confirmId, true);
+    confirmCard.style.display = 'none';
+  };
+  document.getElementById('confirmNo').onclick = () => {
+    if (confirmId) window.pywebview.api.confirm_action(confirmId, false);
+    confirmCard.style.display = 'none';
+  };
+  function renderPending(p) {
+    if (!p) { confirmCard.style.display = 'none'; confirmId = null; return; }
+    confirmId = p.id;
+    document.getElementById('confirmText').textContent = p.text;
+    confirmCard.style.display = '';
+  }
+
   function toast(text) {
     const el = document.getElementById('toast');
     el.textContent = text;
@@ -568,6 +596,7 @@
       if (s.chats) renderChats(s.chats, s.current);
       if ('plan' in s) renderPlan(s.plan);
       if (s.activity) renderActivity(s.activity);
+      if ('pending' in s) renderPending(s.pending);
       if (s.model && modelSelect.value !== s.model) modelSelect.value = s.model;
       if (s.loaded) renderMessages(s.loaded, s.current);
     } catch (e) { /* окно закрывается */ }
