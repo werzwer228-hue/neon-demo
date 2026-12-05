@@ -65,6 +65,7 @@
   .body{flex:1;display:flex;gap:12px;min-height:0}
 
   .chat{
+    position:relative;
     flex:1;display:flex;flex-direction:column;border-radius:26px;overflow:hidden;
     animation:fadeUp .55s var(--ease) both;
   }
@@ -167,6 +168,22 @@
   @keyframes fadeDown{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
   @keyframes pop{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:none}}
 
+
+  .grain{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.16;mix-blend-mode:soft-light;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");}
+  .select{appearance:none;outline:none;cursor:pointer;padding-right:22px;font-family:inherit}
+  .select option{background:#ffe6f2;color:#5c1e3e}
+  .messages{scrollbar-width:none;-ms-overflow-style:none}
+  .messages::-webkit-scrollbar{display:none}
+  .scrollbar{position:absolute;right:8px;top:14px;bottom:14px;width:6px;border-radius:6px;background:rgba(255,255,255,.25);opacity:0;transition:opacity .2s;z-index:3}
+  .chat:hover .scrollbar{opacity:1}
+  .scrollbar .thumb{position:absolute;left:0;top:0;width:100%;border-radius:6px;background:rgba(194,49,124,.55);transition:background .2s;cursor:grab}
+  .scrollbar .thumb:hover{background:rgba(194,49,124,.85)}
+  input[type=range]{-webkit-appearance:none;appearance:none;height:6px;border-radius:6px;background:rgba(255,255,255,.65);outline:none;flex:1}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;
+    background:linear-gradient(140deg,#ff8ec4,#e2549b);border:2px solid #fff;cursor:pointer;
+    box-shadow:0 6px 14px -6px rgba(196,49,124,.9)}
+
   @media (max-width:820px){
     aside{display:none}
     .msg .bubble{max-width:94%}
@@ -177,11 +194,12 @@
 <div class="wall" id="wall">
   <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
 </div>
+<div class="grain"></div>
 
 <div class="app">
   <header class="glass">
     <div class="brand"><span class="dot"></span>GIGACHAT-AGENT</div>
-    <span class="chip" id="modelChip">GigaChat-Max</span>
+    <select class="chip select" id="modelSelect" title="Модель"></select>
     <span class="chip" id="statusChip">готов</span>
     <div class="spacer"></div>
     <button class="icon" id="settingsBtn" title="Настройки папок">⚙</button>
@@ -189,9 +207,9 @@
 
   <div class="body">
     <section class="chat glass">
-      <div class="messages" id="messages"></div>
+      <div class="messages" id="messages"></div><div class="scrollbar" id="scrollTrack"><div class="thumb" id="scrollThumb"></div></div>
       <div class="composer">
-        <textarea id="input" placeholder="Напиши сообщение… «сделай таблицу продаж», «нарисуй закат», «сделай презентацию»"></textarea>
+        <textarea id="input" placeholder="Напиши что нужно… «напиши калькулятор на рабочий стол», «сделай таблицу продаж», «нарисуй закат»"></textarea>
         <button class="send" id="send" title="Отправить">➜</button>
       </div>
     </section>
@@ -211,6 +229,7 @@
     <div class="field"><label>презентации</label><input id="dir_slides"></div>
     <div class="field"><label>картинки</label><input id="dir_images"></div>
     <div class="field"><label>код</label><input id="dir_code"></div>
+    <div class="field"><label>прозрачность</label><input type="range" id="alpha" min="60" max="100" value="96"></div>
     <div class="modal-actions">
       <button class="mini" id="closeModal">отмена</button>
       <button class="mini" id="saveModal" style="background:#e2549b;color:#fff;border-color:transparent">сохранить</button>
@@ -346,8 +365,63 @@
       payload[k] = document.getElementById(k).value.trim();
     });
     await window.pywebview.api.save_settings(payload);
+    await window.pywebview.api.set_opacity(document.getElementById('alpha').value / 100);
     document.getElementById('modalBack').classList.remove('open');
     toast('настройки сохранены');
+  };
+
+
+  const modelSelect = document.getElementById('modelSelect');
+  const scrollTrack = document.getElementById('scrollTrack');
+  const scrollThumb = document.getElementById('scrollThumb');
+
+  function syncScroll() {
+    const sh = messages.scrollHeight, ch = messages.clientHeight;
+    if (sh <= ch + 2) { scrollTrack.style.display = 'none'; return; }
+    scrollTrack.style.display = '';
+    const th = Math.max(28, scrollTrack.clientHeight * ch / sh);
+    scrollThumb.style.height = th + 'px';
+    const max = sh - ch;
+    const top = max ? (messages.scrollTop / max) * (scrollTrack.clientHeight - th) : 0;
+    scrollThumb.style.transform = `translateY(${top}px)`;
+  }
+  messages.addEventListener('scroll', syncScroll, {passive: true});
+  window.addEventListener('resize', syncScroll);
+  new MutationObserver(syncScroll).observe(messages, {childList: true, subtree: true});
+
+  let dragScroll = false, dragY = 0, dragTop = 0;
+  scrollThumb.addEventListener('pointerdown', (e) => {
+    dragScroll = true; dragY = e.clientY; dragTop = messages.scrollTop;
+    scrollThumb.setPointerCapture(e.pointerId);
+  });
+  scrollThumb.addEventListener('pointermove', (e) => {
+    if (!dragScroll) return;
+    const sh = messages.scrollHeight, ch = messages.clientHeight;
+    const th = scrollThumb.offsetHeight;
+    const ratio = (sh - ch) / Math.max(1, scrollTrack.clientHeight - th);
+    messages.scrollTop = dragTop + (e.clientY - dragY) * ratio;
+  });
+  scrollThumb.addEventListener('pointerup', () => { dragScroll = false; });
+
+  async function loadModels() {
+    const st = await window.pywebview.api.get_state();
+    modelSelect.innerHTML = '';
+    (st.models || [st.model]).forEach((m) => {
+      const o = document.createElement('option');
+      o.value = m; o.textContent = m;
+      modelSelect.appendChild(o);
+    });
+    modelSelect.value = st.model;
+    if (st.alpha) document.getElementById('alpha').value = Math.round(st.alpha * 100);
+  }
+  modelSelect.onchange = () => window.pywebview.api.set_model(modelSelect.value);
+
+  const alphaInput = document.getElementById('alpha');
+  let alphaTimer = null;
+  alphaInput.oninput = () => {
+    clearTimeout(alphaTimer);
+    const v = alphaInput.value / 100;
+    alphaTimer = setTimeout(() => window.pywebview.api.set_opacity(v), 90);
   };
 
   function toast(text) {
@@ -393,7 +467,7 @@
         addToolCard(s.tool.title, s.tool.path);
       }
       if (s.chats) renderChats(s.chats, s.current);
-      if (s.model) modelChip.textContent = s.model;
+      if (s.model && modelSelect.value !== s.model) modelSelect.value = s.model;
       if (s.loaded) renderMessages(s.loaded, s.current);
     } catch (e) { /* окно закрывается */ }
   }
@@ -412,6 +486,7 @@
 
   window.addEventListener('pywebviewready', () => {
     setInterval(poll, 90);
+    loadModels();
     poll();
   });
 </script>

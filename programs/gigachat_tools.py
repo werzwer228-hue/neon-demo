@@ -13,8 +13,11 @@ import csv
 import io
 import json
 import os
+import random
 import re
+import ssl
 import time
+import urllib.parse
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -141,7 +144,7 @@ def save_table(csv_text: str, title: str, target_dir: Path) -> Path:
     return target
 
 
-def save_slides(payload: Dict[str, Any], fallback_title: str, target_dir: Path) -> Path:
+def save_slides(payload: Dict[str, Any], fallback_title: str, target_dir: Path, images: Optional[List[Path]] = None) -> Path:
     slides = payload.get("slides") or []
     if not isinstance(slides, list) or not slides:
         raise AgentError("В ответе модели не оказалось слайдов.")
@@ -188,7 +191,7 @@ def save_slides(payload: Dict[str, Any], fallback_title: str, target_dir: Path) 
     sp.font.size = Pt(18)
     sp.font.color.rgb = text_color
 
-    for item in slides:
+    for idx, item in enumerate(slides):
         if not isinstance(item, dict):
             continue
         slide = prs.slides.add_slide(prs.slide_layouts[6])
@@ -201,7 +204,9 @@ def save_slides(payload: Dict[str, Any], fallback_title: str, target_dir: Path) 
         hp.font.bold = True
         hp.font.color.rgb = accent
 
-        body_box = slide.shapes.add_textbox(914400, 1600200, 10363200, 4200000)
+        pic = images[idx] if images and idx < len(images) else None
+        body_width = 6400800 if pic else 10363200
+        body_box = slide.shapes.add_textbox(914400, 1600200, body_width, 4200000)
         body_tf = body_box.text_frame
         body_tf.word_wrap = True
         bullets = item.get("bullets") or []
@@ -214,6 +219,9 @@ def save_slides(payload: Dict[str, Any], fallback_title: str, target_dir: Path) 
             run.font.size = Pt(20)
             run.font.color.rgb = text_color
             paragraph.space_after = Pt(10)
+
+        if pic and Path(pic).is_file():
+            slide.shapes.add_picture(str(pic), 7400000, 1800000, width=3900000)
 
     prs.save(target)
     return target
@@ -245,7 +253,79 @@ def _image_from_response(raw: bytes, content_type: str) -> Optional[bytes]:
     return None
 
 
-def generate_image(client: GigaChatClient, prompt: str, target_dir: Path) -> Path:
+def _pollinations(prompt: str, target: Path, width: int, height: int) -> Path:
+    url = (
+        "https://image.pollinations.ai/prompt/"
+        + urllib.parse.quote(prompt)
+        + f"?width={width}&height={height}&nologo=true&seed={random.randint(1, 999999)}"
+    )
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    ctx = ssl.create_default_context()
+    with urllib.request.urlopen(req, context=ctx, timeout=150) as resp:
+        data = resp.read()
+    if len(data) < 5000:
+        raise AgentError("сервис картинок вернул пустой ответ")
+    target.write_bytes(data)
+    return target
+
+
+def _local_art(prompt: str, target: Path, width: int, height: int) -> Path:
+    """Локальная абстрактная картинка: всегда работает, без сети."""
+    import hashlib
+
+    from PIL import Image, ImageDraw, ImageFilter
+
+    seed = int(hashlib.md5(prompt.encode("utf-8")).hexdigest()[:8], 16)
+    rnd = random.Random(seed)
+
+    img = Image.new("RGB", (width, height))
+    px = img.load()
+    top = (255, rnd.randint(150, 200), rnd.randint(190, 225))
+    bottom = (rnd.randint(90, 145), rnd.randint(10, 30), rnd.randint(70, 115))
+    for y in range(height):
+        t = y / max(1, height - 1)
+        r = int(top[0] * (1 - t) + bottom[0] * t)
+        g = int(top[1] * (1 - t) + bottom[1] * t)
+        b = int(top[2] * (1 - t) + bottom[2] * t)
+        for x in range(width):
+            px[x, y] = (r, g, b)
+
+    draw = ImageDraw.Draw(img, "RGBA")
+    for _ in range(11):
+        radius = rnd.randint(width // 9, width // 2)
+        cx = rnd.randint(0, width)
+        cy = rnd.randint(0, height)
+        color = (
+            rnd.randint(180, 255),
+            rnd.randint(70, 170),
+            rnd.randint(150, 230),
+            rnd.randint(45, 110),
+        )
+        draw.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], fill=color)
+    img = img.filter(ImageFilter.GaussianBlur(radius=max(2, width // 90)))
+
+    noise = Image.effect_noise((width, height), 22).convert("RGB")
+    img = Image.blend(img, noise, 0.05)
+
+    vignette = Image.new("L", (width, height), 0)
+    ImageDraw.Draw(vignette).ellipse(
+        [-width * 0.25, -height * 0.25, width * 1.25, height * 1.25], fill=255
+    )
+    vignette = vignette.filter(ImageFilter.GaussianBlur(width // 10))
+    img = Image.composite(img, Image.new("RGB", (width, height), (24, 8, 20)), vignette)
+
+    img.save(target, "JPEG", quality=88)
+    return target
+
+
+def generate_image(client: GigaChatClient, prompt: str, target_dir: Path, width: int = 1024, height: int = 1024) -> Path:
+    target = target_dir / f"{_stamp()}-image.jpg"
+    poll_error = ""
+    try:
+        return _pollinations(prompt, target, width, height)
+    except Exception as exc:  # noqa: BLE001
+        poll_error = str(exc)
+
     cfg = client.cfg
     token = client.token()
     headers = {
@@ -290,11 +370,13 @@ def generate_image(client: GigaChatClient, prompt: str, target_dir: Path) -> Pat
         except urllib.error.URLError as exc:
             last_error = str(exc.reason)
 
-    raise AgentError(
-        "Картинку сгенерировать не вышло. "
-        f"Ответ сервера: {last_error}. "
-        "Модель GigaChat-Image доступна не на всех тарифах."
-    )
+    try:
+        return _local_art(prompt, target, width, height)
+    except Exception as exc:  # noqa: BLE001
+        raise AgentError(
+            "Картинку сгенерировать не вышло. "
+            f"Сеть: {poll_error}; GigaChat: {last_error}; локально: {exc}"
+        ) from exc
 
 
 def ask_table(client: GigaChatClient, description: str, target_dir: Path) -> Path:
@@ -312,7 +394,26 @@ def ask_slides(client: GigaChatClient, description: str, target_dir: Path) -> Pa
         {"role": "user", "content": description},
     ]
     text = client.complete(messages)
-    return save_slides(parse_json_block(text), description, target_dir)
+    payload = parse_json_block(text)
+
+    images: List[Path] = []
+    slides = payload.get("slides") or []
+    for item in slides[:4]:
+        title = item.get("title") if isinstance(item, dict) else ""
+        try:
+            images.append(
+                generate_image(
+                    client,
+                    f"Иллюстрация для слайда «{title}». Тема: {description}",
+                    target_dir,
+                    1024,
+                    576,
+                )
+            )
+        except Exception:
+            break
+
+    return save_slides(payload, description, target_dir, images)
 
 def ask_code(client: GigaChatClient, description: str, target: Path, max_parts: int = 40) -> Path:
     """Пишет файл кода частями, дописывая на диск после каждой части."""

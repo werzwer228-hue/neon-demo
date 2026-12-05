@@ -9,6 +9,7 @@ Python отвечает за базу, потоковые ответы и соз
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import re
@@ -40,7 +41,7 @@ PATTERNS = [
     ("table", r"таблиц|таблич|xlsx|эксел|сводк"),
     ("slides", r"презентац|слайд|pptx"),
     ("image", r"картинк|изображени|нарису|фото"),
-    ("code", r"напиши код|скрипт|программ|код на|файл кода"),
+    ("code", r"напиши код|скрипт|программ|код на|файл кода|калькулятор|приложени|игр[ауы]|бот[а]?|сайт|утилит"),
 ]
 
 TOOL_TITLES = {
@@ -51,6 +52,7 @@ TOOL_TITLES = {
 }
 
 DEFAULT_DIRS = ("dir_work", "dir_tables", "dir_slides", "dir_images", "dir_code")
+MODELS = ["GigaChat-2-Max", "GigaChat-Max", "GigaChat-2-Pro", "GigaChat-Pro", "GigaChat-Plus", "GigaChat-2", "GigaChat"]
 
 
 def ui_path() -> Path:
@@ -72,6 +74,70 @@ def detect_tool(text: str) -> Optional[str]:
         if re.search(pattern, low):
             return kind
     return None
+
+
+TITLE = "GIGACHAT-AGENT"
+WS_EX_LAYERED = 0x00080000
+GWL_EXSTYLE = -20
+LWA_ALPHA = 0x2
+USER32 = ctypes.windll.user32 if os.name == "nt" else None
+
+STATE = {"hwnd": 0, "alpha": 0.96}
+
+
+def desktop_dir() -> Path:
+    home = Path.home()
+    for candidate in (home / "Desktop", home / "OneDrive" / "Desktop"):
+        if candidate.is_dir():
+            return candidate
+    return home / "Desktop"
+
+
+def wants_desktop(text: str) -> bool:
+    return bool(re.search(r"рабоч(ий|ем) стол|десктоп|desktop", text.lower()))
+
+
+def find_hwnd(title: str) -> int:
+    if os.name != "nt":
+        return 0
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def callback(hwnd, _lparam):
+        length = USER32.GetWindowTextLengthW(hwnd)
+        if length:
+            buf = ctypes.create_unicode_buffer(length + 1)
+            USER32.GetWindowTextW(hwnd, buf, length + 1)
+            if buf.value == title and USER32.IsWindowVisible(hwnd):
+                pid = ctypes.c_ulong()
+                USER32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                if pid.value == os.getpid():
+                    found.append(hwnd)
+        return True
+
+    USER32.EnumWindows(callback, 0)
+    return int(found[0]) if found else 0
+
+
+def apply_alpha(hwnd: int, alpha: float) -> bool:
+    if not hwnd or os.name != "nt":
+        return False
+    style = USER32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+    USER32.SetWindowLongW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED)
+    value = max(0, min(255, int(alpha * 255)))
+    return bool(USER32.SetLayeredWindowAttributes(hwnd, 0, value, LWA_ALPHA))
+
+
+def alpha_watcher() -> None:
+    hwnd = 0
+    for _ in range(80):
+        hwnd = find_hwnd(TITLE)
+        if hwnd:
+            break
+        time.sleep(0.5)
+    STATE["hwnd"] = hwnd
+    if hwnd:
+        apply_alpha(hwnd, STATE["alpha"])
 
 
 class Api:
@@ -117,6 +183,8 @@ class Api:
             "current": self.current,
             "model": self.cfg.model,
             "settings": settings,
+            "alpha": STATE["alpha"],
+            "models": MODELS,
         }
 
     def open_chat(self, chat_id: int) -> Dict[str, Any]:
@@ -156,6 +224,23 @@ class Api:
                 self.conn.execute("DELETE FROM meta WHERE key = ?", (key,))
         self.conn.commit()
         return {"ok": True}
+
+    def set_opacity(self, value) -> Dict[str, Any]:
+        try:
+            alpha = max(0.55, min(1.0, float(value)))
+        except (TypeError, ValueError):
+            alpha = 0.96
+        STATE["alpha"] = alpha
+        meta_set(self.conn, "window_alpha", str(alpha))
+        apply_alpha(STATE["hwnd"], alpha)
+        return {"ok": True, "alpha": alpha}
+
+    def set_model(self, name: str) -> Dict[str, Any]:
+        name = str(name or "").strip()
+        if name:
+            self.cfg.model = name
+            meta_set(self.conn, "model", name)
+        return {"ok": True, "model": self.cfg.model}
 
     def open_path(self, path: str) -> Dict[str, Any]:
         try:
@@ -283,7 +368,11 @@ class Api:
         try:
             from gigachat_tools import ask_code, ask_slides, ask_table, folder, generate_image
 
-            target = folder(conn, kind)
+            if wants_desktop(text):
+                target = desktop_dir()
+                target.mkdir(parents=True, exist_ok=True)
+            else:
+                target = folder(conn, kind)
             if kind == "table":
                 path = ask_table(self.client, text, target)
             elif kind == "slides":
@@ -340,7 +429,17 @@ def main() -> int:
         messagebox.showerror("GIGACHAT-AGENT", "Ключ GigaChat не найден.")
         return 2
 
+    conn = open_db()
+    saved = meta_get(conn, "window_alpha")
+    conn.close()
+    if saved:
+        try:
+            STATE["alpha"] = max(0.55, min(1.0, float(saved)))
+        except ValueError:
+            pass
+
     api = Api(cfg)
+    threading.Thread(target=alpha_watcher, daemon=True).start()
     webview.create_window(
         "GIGACHAT-AGENT",
         url=str(ui_path()),
