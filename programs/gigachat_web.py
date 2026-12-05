@@ -39,7 +39,7 @@ except ImportError:
     print("Не установлен pywebview: pip install pywebview")
     raise SystemExit(2)
 
-ACTION_RE = r"^\s*(установи|поставь|запусти|выполни|проверь|обнови|скачай|удали|перенеси|скопируй|создай)"
+ACTION_RE = r"(установи|поставь|запусти|выполни|проверь|обнови|скачай|удали|перенеси|скопируй|создай|исправь|починь|не работает|не запускается|запускается)"
 
 PATTERNS = [
     ("table", r"таблиц|таблич|xlsx|эксел|сводк"),
@@ -166,6 +166,7 @@ def alpha_watcher() -> None:
 class Api:
     def __init__(self, cfg: Config) -> None:
         self.cfg = cfg
+        self.activity = []
         self.client = GigaChatClient(cfg)
         self.conn = open_db(check_same_thread=False)
         self.current: Optional[int] = None
@@ -212,6 +213,7 @@ class Api:
             "settings": settings,
             "alpha": STATE["alpha"],
             "models": MODELS,
+            "theme": meta_get(self.conn, "theme") or "pink",
             "files_enabled": meta_get(self.conn, "files_enabled") == "1",
             "shell_enabled": meta_get(self.conn, "shell_enabled") == "1",
             "files_confirm": meta_get(self.conn, "files_confirm") != "0",
@@ -247,6 +249,8 @@ class Api:
         for flag in ("files_enabled", "shell_enabled", "files_confirm"):
             if flag in payload:
                 meta_set(self.conn, flag, "1" if str(payload.get(flag)) in ("1", "true", "True", "on") else "0")
+        if "theme" in payload:
+            meta_set(self.conn, "theme", str(payload.get("theme") or "pink"))
         for key in DEFAULT_DIRS:
             if key not in payload:
                 continue
@@ -311,6 +315,7 @@ class Api:
                 payload["tool"] = value
 
         payload["plan"] = self._plan_payload()
+        payload["activity"] = self.activity[-12:]
 
         if self.current != self.last_sent:
             payload["loaded"] = self._messages(self.current)
@@ -372,6 +377,16 @@ class Api:
         return {"ok": True}
 
 
+    def _log(self, cmd: str, status: str, result: str = "") -> None:
+        self.activity.append({
+            "time": time.strftime("%H:%M:%S"),
+            "cmd": cmd[:160],
+            "status": status,
+            "result": result[:200],
+        })
+        if len(self.activity) > 30:
+            self.activity = self.activity[-30:]
+
     def _run_act(self, text: str, draft_id: int) -> None:
         conn = open_db()
         try:
@@ -387,6 +402,7 @@ class Api:
                 action = {"action": "chat", "text": raw}
 
             kind = str(action.get("action") or "chat")
+            self._log(kind + ": " + str(action.get("arg") or action.get("path") or ""), "run")
             if kind == "shell":
                 reply = files_tool.run_shell(str(action.get("arg") or ""))
             elif kind == "write":
@@ -406,6 +422,8 @@ class Api:
             else:
                 reply = str(action.get("text") or raw)
 
+            ok = "[код 0]" in reply or not reply.startswith("$ ")
+            self._log(kind + ": " + str(action.get("arg") or action.get("path") or ""), "ok" if ok else "fail")
             self._finish_local(conn, draft_id, reply)
         except Exception as exc:  # noqa: BLE001
             self.events.put(("error", f"{type(exc).__name__}: {exc}"))
@@ -653,6 +671,7 @@ def load_key() -> Optional[Config]:
 
 def main() -> int:
     cfg = load_key()
+    cfg.system_prompt = cfg.system_prompt + ' Ты работаешь на компьютере пользователя под Windows 10 и можешь выполнять команды cmd и файловые операции: не отвечай, что не имеешь доступа, а предлагай конкретное действие.'
     if not cfg:
         import tkinter as tk
         from tkinter import messagebox
