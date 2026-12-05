@@ -36,6 +36,7 @@ DEFAULT_MODEL = "GigaChat-Max"
 FALLBACK_MODEL = "GigaChat"
 MODELS = ["GigaChat-Max", "GigaChat-Pro", "GigaChat-Plus", "GigaChat"]
 
+BUILTIN_CREDENTIALS = ""  # заполняется только в персональной сборке, в репозиторий не попадает
 TOKEN_TTL = 25 * 60
 APP_TITLE = "GigaChat-агент"
 
@@ -377,10 +378,10 @@ class ChatApp:
         self.current_text = ""
         self.last_partial = 0.0
 
-        root.title(APP_TITLE)
+        root.title("GIGACHAT-AGENT // терминал")
         root.geometry("1040x660")
         root.minsize(760, 460)
-        root.configure(bg="#1b1020")
+        root.configure(bg="#050805")
         try:
             root.tk.call("tk", "scaling", 1.15)
         except tk.TclError:
@@ -391,11 +392,11 @@ class ChatApp:
             style.theme_use("clam")
         except tk.TclError:
             pass
-        style.configure("TFrame", background="#1b1020")
-        style.configure("TLabel", background="#1b1020", foreground="#f3d7ea")
-        style.configure("TButton", background="#e2549b", foreground="#2a0d1c", borderwidth=0, padding=6)
+        style.configure("TFrame", background="#050805")
+        style.configure("TLabel", background="#050805", foreground="#8ef0a8")
+        style.configure("TButton", background="#38f07a", foreground="#04120a", borderwidth=0, padding=6)
         style.map("TButton", background=[("active", "#ff8ec4")])
-        style.configure("TCombobox", fieldbackground="#2a1730", background="#2a1730", foreground="#f3d7ea")
+        style.configure("TCombobox", fieldbackground="#0a120c", background="#0a120c", foreground="#8ef0a8")
 
         self._build_ui()
 
@@ -409,78 +410,88 @@ class ChatApp:
     def _build_ui(self) -> None:
         tk = self.tk
 
-        top = self.tk.Frame(self.root, bg="#1b1020", padx=10, pady=8)
+        top = self.tk.Frame(self.root, bg="#050805", padx=10, pady=8)
         top.pack(fill="x")
 
-        tk.Label(top, text="Модель:", bg="#1b1020", fg="#f3d7ea").pack(side="left")
+        tk.Label(top, text="GIGACHAT-AGENT", bg="#050805", fg="#38f07a", font=("Consolas", 11, "bold")).pack(side="left", padx=(0, 18))
+        tk.Label(top, text="модель:", bg="#050805", fg="#8ef0a8").pack(side="left")
         self.model_var = tk.StringVar(value=(self.cfg.model if self.cfg else DEFAULT_MODEL))
         self.model_box = self.ttk.Combobox(top, textvariable=self.model_var, values=MODELS, width=14, state="readonly")
         self.model_box.pack(side="left", padx=(6, 16))
         self.model_box.bind("<<ComboboxSelected>>", self._on_model)
 
-        tk.Label(top, text="Температура:", bg="#1b1020", fg="#f3d7ea").pack(side="left")
+        tk.Label(top, text="Температура:", bg="#050805", fg="#8ef0a8").pack(side="left")
         self.temp_var = tk.DoubleVar(value=(self.cfg.temperature if self.cfg else 0.7))
         tk.Scale(
             top, from_=0.0, to=1.5, resolution=0.1, orient="horizontal",
-            variable=self.temp_var, length=130, bg="#1b1020", fg="#f3d7ea",
+            variable=self.temp_var, length=130, bg="#050805", fg="#8ef0a8",
             highlightthickness=0, troughcolor="#40234a", command=self._on_temp,
         ).pack(side="left", padx=(6, 16))
 
-        self.status = tk.Label(top, text="", bg="#1b1020", fg="#9b7c93")
+        self.status = tk.Label(top, text="", bg="#050805", fg="#4e7a58")
         self.status.pack(side="right")
 
-        body = tk.Frame(self.root, bg="#1b1020")
+        body = tk.Frame(self.root, bg="#050805")
         body.pack(fill="both", expand=True)
 
-        left = tk.Frame(body, bg="#1b1020", padx=10)
+        left = tk.Frame(body, bg="#050805", padx=10)
         left.pack(side="left", fill="both", expand=True)
 
         self.chat = tk.Text(
-            left, wrap="word", bg="#241329", fg="#f7e8f2", insertbackground="#ff8ec4",
-            relief="flat", padx=14, pady=12, font=("Segoe UI", 11), spacing1=2, spacing3=6,
+            left, wrap="word", bg="#000000", fg="#c8facc", insertbackground="#ff8ec4",
+            relief="flat", padx=14, pady=12, font=("Consolas", 11), spacing1=2, spacing3=6,
         )
         self.chat.pack(fill="both", expand=True)
-        self.chat.tag_configure("user", foreground="#ffb3d9", font=("Segoe UI", 11, "bold"))
-        self.chat.tag_configure("bot", foreground="#f7e8f2")
-        self.chat.tag_configure("meta", foreground="#9b7c93", font=("Segoe UI", 9, "italic"))
-        self.chat.tag_configure("error", foreground="#ff7a90", font=("Segoe UI", 10))
+        self.chat.tag_configure("user", foreground="#7ef29d", font=("Consolas", 11, "bold"))
+        self.chat.tag_configure("bot", foreground="#c8facc")
+        self.chat.tag_configure("meta", foreground="#4e7a58", font=("Consolas", 9, "italic"))
+        self.chat.tag_configure("error", foreground="#ff5f7a", font=("Consolas", 10))
         self.chat.configure(state="disabled")
 
-        bottom = tk.Frame(left, bg="#1b1020", pady=8)
+        bottom = tk.Frame(left, bg="#050805", pady=8)
         bottom.pack(fill="x")
 
         self.input = tk.Text(
-            bottom, height=3, wrap="word", bg="#2a1730", fg="#f7e8f2", insertbackground="#ff8ec4",
-            relief="flat", padx=10, pady=8, font=("Segoe UI", 11),
+            bottom, height=3, wrap="word", bg="#0a120c", fg="#c8facc", insertbackground="#ff8ec4",
+            relief="flat", padx=10, pady=8, font=("Consolas", 11),
         )
         self.input.pack(side="left", fill="both", expand=True)
         self.input.bind("<Return>", self._on_enter)
         self.input.bind("<Shift-Return>", lambda e: None)
 
-        self.send_btn = self.ttk.Button(bottom, text="Отправить", command=self.send)
+        self.send_btn = self.ttk.Button(bottom, text="[ отправить ]", command=self.send)
         self.send_btn.pack(side="left", padx=(8, 0), ipadx=6, ipady=8)
 
-        side = tk.Frame(body, bg="#20122a", width=250, padx=10, pady=10)
+        side = tk.Frame(body, bg="#071008", width=250, padx=10, pady=10)
         side.pack(side="right", fill="y")
         side.pack_propagate(False)
 
-        tk.Label(side, text="История чатов", bg="#20122a", fg="#f3d7ea", font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 8))
+        tk.Label(side, text="ЧАТЫ", bg="#071008", fg="#8ef0a8", font=("Consolas", 10, "bold")).pack(anchor="w", pady=(0, 8))
 
         self.listbox = tk.Listbox(
-            side, bg="#241329", fg="#e9d6e6", selectbackground="#e2549b", selectforeground="#2a0d1c",
-            relief="flat", highlightthickness=0, font=("Segoe UI", 10), activestyle="none",
+            side, bg="#000000", fg="#a8f0bc", selectbackground="#38f07a", selectforeground="#04120a",
+            relief="flat", highlightthickness=0, font=("Consolas", 10), activestyle="none",
         )
         self.listbox.pack(fill="both", expand=True)
         self.listbox.bind("<<ListboxSelect>>", self._on_select)
 
-        side_btns = tk.Frame(side, bg="#20122a", pady=8)
+        side_btns = tk.Frame(side, bg="#071008", pady=8)
         side_btns.pack(fill="x")
-        self.tk.Button(side_btns, text="Новый", command=self.new_chat, bg="#e2549b", fg="#2a0d1c", relief="flat").pack(side="left", expand=True, fill="x", padx=(0, 4))
-        self.tk.Button(side_btns, text="Удалить", command=self.delete_chat, bg="#5a2340", fg="#ffd6e9", relief="flat").pack(side="left", expand=True, fill="x")
+        self.tk.Button(side_btns, text="[ новый ]", command=self.new_chat, bg="#38f07a", fg="#04120a", relief="flat").pack(side="left", expand=True, fill="x", padx=(0, 4))
+        self.tk.Button(side_btns, text="[ удалить ]", command=self.delete_chat, bg="#12331d", fg="#38f07a", relief="flat").pack(side="left", expand=True, fill="x")
 
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _load_saved_config(self) -> Optional[Config]:
+        if BUILTIN_CREDENTIALS:
+            cfg = Config(credentials=BUILTIN_CREDENTIALS)
+            cfg.model = meta_get(self.db, "model") or cfg.model
+            try:
+                cfg.temperature = float(meta_get(self.db, "temperature") or cfg.temperature)
+            except ValueError:
+                pass
+            return cfg
+
         cred = meta_get(self.db, "credentials")
         if not cred:
             try:
@@ -505,22 +516,22 @@ class ChatApp:
         win = tk.Toplevel(self.root)
         win.title("Первый запуск")
         win.geometry("520x250")
-        win.configure(bg="#1b1020")
+        win.configure(bg="#050805")
         win.transient(self.root)
         win.grab_set()
 
-        tk.Label(win, text="Вставь Authorization key из GigaChat Studio", bg="#1b1020", fg="#f3d7ea", font=("Segoe UI", 11, "bold")).pack(pady=(22, 6))
+        tk.Label(win, text="Вставь Authorization key из GigaChat Studio", bg="#050805", fg="#8ef0a8", font=("Consolas", 11, "bold")).pack(pady=(22, 6))
         tk.Label(
             win,
             text="Ключ сохранится в базе на этом компьютере, в сам exe он не попадает.",
-            bg="#1b1020", fg="#b796ab", font=("Segoe UI", 9),
+            bg="#050805", fg="#b796ab", font=("Consolas", 9),
         ).pack()
 
-        entry = tk.Entry(win, width=58, bg="#2a1730", fg="#f7e8f2", insertbackground="#ff8ec4", relief="flat")
+        entry = tk.Entry(win, width=58, bg="#0a120c", fg="#c8facc", insertbackground="#ff8ec4", relief="flat")
         entry.pack(pady=16, ipady=7)
         entry.focus_set()
 
-        err = tk.Label(win, text="", bg="#1b1020", fg="#ff7a90")
+        err = tk.Label(win, text="", bg="#050805", fg="#ff5f7a")
         err.pack()
 
         def save() -> None:
@@ -539,8 +550,8 @@ class ChatApp:
 
         tk.Button(
             win, text="Сохранить и начать", command=save,
-            bg="#e2549b", fg="#2a0d1c", relief="flat", padx=20, pady=7,
-            font=("Segoe UI", 10, "bold"),
+            bg="#38f07a", fg="#04120a", relief="flat", padx=20, pady=7,
+            font=("Consolas", 10, "bold"),
         ).pack()
         win.bind("<Return>", lambda _e: save())
         win.protocol("WM_DELETE_WINDOW", self.root.destroy)
@@ -575,8 +586,8 @@ class ChatApp:
         rows = self.db.execute("SELECT id, title FROM chats ORDER BY updated DESC").fetchall()
         self.chat_ids = [r[0] for r in rows]
         self.listbox.delete(0, "end")
-        for _, title in rows:
-            self.listbox.insert("end", title)
+        for idx, (_, title) in enumerate(rows, 1):
+            self.listbox.insert("end", f"[{idx}] {title}")
 
     def _title_for(self, text: str) -> str:
         title = " ".join(text.split())
