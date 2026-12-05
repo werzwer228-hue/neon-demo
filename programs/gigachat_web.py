@@ -20,6 +20,8 @@ from pathlib import Path
 from queue import Empty, Queue
 from typing import Any, Dict, List, Optional
 
+import files_tool
+from gigachat_tools import parse_json_block
 from gigachat_agent import (
     BUILTIN_CREDENTIALS,
     AgentError,
@@ -52,6 +54,18 @@ TOOL_TITLES = {
 }
 
 DEFAULT_DIRS = ("dir_work", "dir_tables", "dir_slides", "dir_images", "dir_code")
+PLAN_PROMPT = (
+    "Составь план выполнения задачи. Верни ТОЛЬКО JSON без markdown: "
+    '{"steps": ["шаг", "шаг"]} — от 3 до 8 конкретных шагов.'
+)
+
+ACT_PROMPT = (
+    "Ты исполнитель одного шага задачи. Верни ТОЛЬКО JSON с одним действием: "
+    '{"action":"shell","arg":"команда cmd"} или '
+    '{"action":"write","path":"C:\\путь","text":"содержимое"} или '
+    '{"action":"chat","text":"ответ"}. Без markdown и пояснений.'
+)
+
 MODELS = ["GigaChat-2-Max", "GigaChat-Max", "GigaChat-2-Pro", "GigaChat-Pro", "GigaChat-Plus", "GigaChat-2", "GigaChat"]
 
 
@@ -185,6 +199,9 @@ class Api:
             "settings": settings,
             "alpha": STATE["alpha"],
             "models": MODELS,
+            "files_enabled": meta_get(self.conn, "files_enabled") == "1",
+            "shell_enabled": meta_get(self.conn, "shell_enabled") == "1",
+            "files_confirm": meta_get(self.conn, "files_confirm") != "0",
         }
 
     def open_chat(self, chat_id: int) -> Dict[str, Any]:
@@ -214,6 +231,9 @@ class Api:
         return {"ok": True}
 
     def save_settings(self, payload: Dict[str, str]) -> Dict[str, Any]:
+        for flag in ("files_enabled", "shell_enabled", "files_confirm"):
+            if flag in payload:
+                meta_set(self.conn, flag, "1" if str(payload.get(flag)) in ("1", "true", "True", "on") else "0")
         for key in DEFAULT_DIRS:
             if key not in payload:
                 continue
@@ -277,6 +297,8 @@ class Api:
             elif kind == "tool":
                 payload["tool"] = value
 
+        payload["plan"] = self._plan_payload()
+
         if self.current != self.last_sent:
             payload["loaded"] = self._messages(self.current)
             self.last_sent = self.current
@@ -307,7 +329,20 @@ class Api:
         self.conn.commit()
 
         self.busy = True
+        low = text.lower()
+        is_local = (
+            files_tool.is_file_request(text)
+            or files_tool.is_shell_request(text)
+            or low.startswith("/plan ")
+            or low.strip() == "/go"
+        )
+        if is_local:
+            threading.Thread(target=self._run_local, args=(text, draft_id), daemon=True).start()
+            return {"ok": True}
+
         kind = detect_tool(text)
+        if kind is None and low.startswith("сгенерируй"):
+            kind = "code"
         if kind:
             threading.Thread(
                 target=self._run_tool, args=(kind, text, draft_id), daemon=True
@@ -317,6 +352,146 @@ class Api:
                 target=self._run_chat, args=(text, draft_id), daemon=True
             ).start()
         return {"ok": True}
+
+
+    def _finish_local(self, conn, draft_id: int, reply: str) -> None:
+        conn.execute("UPDATE messages SET content = ? WHERE id = ?", (reply, draft_id))
+        conn.execute("UPDATE chats SET updated = ? WHERE id = ?", (time.time(), self.current))
+        conn.commit()
+        self.events.put(("delta", reply))
+        self.events.put(("done", None))
+
+    def _run_local(self, text: str, draft_id: int) -> None:
+        conn = open_db()
+        try:
+            low = text.lower()
+            if files_tool.is_file_request(text):
+                reply = self._file_op(text, conn)
+            elif files_tool.is_shell_request(text):
+                reply = self._shell_op(text, conn)
+            elif low.startswith("/plan "):
+                reply = self._make_plan(text[6:].strip(), conn)
+            else:
+                reply = self._go(conn)
+            self._finish_local(conn, draft_id, reply)
+        except Exception as exc:  # noqa: BLE001
+            conn.execute("DELETE FROM messages WHERE id = ?", (draft_id,))
+            conn.commit()
+            self.events.put(("error", f"{type(exc).__name__}: {exc}"))
+        finally:
+            conn.close()
+
+    def _file_op(self, text: str, conn) -> str:
+        if meta_get(conn, "files_enabled") != "1":
+            return "файловые операции выключены. Включи тумблер в настройках (⚙)."
+        confirm = meta_get(conn, "files_confirm") == "0" or "confirm" in text.lower()
+        result = files_tool.run_command(text, confirm)
+        if result is None:
+            result = files_tool.handle_natural(text, confirm)
+        return result or "не понял файловую команду"
+
+    def _shell_op(self, text: str, conn) -> str:
+        if meta_get(conn, "shell_enabled") != "1":
+            return "управление cmd выключено. Включи тумблер в настройках (⚙)."
+        parts = text.split(" ", 1)
+        cmd = parts[1] if len(parts) > 1 else ""
+        if meta_get(conn, "files_confirm") != "0" and "confirm" not in text.lower():
+            return f"выполнить в cmd: {cmd}?\nповтори со словом confirm"
+        cmd = cmd.replace("confirm", "").strip()
+        return files_tool.run_shell(cmd)
+
+    def _make_plan(self, task: str, conn) -> str:
+        if not task:
+            return "формат: /plan что нужно сделать"
+        text = self.client.complete(
+            [
+                {"role": "system", "content": PLAN_PROMPT},
+                {"role": "user", "content": task},
+            ]
+        )
+        data = parse_json_block(text)
+        steps = [str(x) for x in (data.get("steps") or []) if str(x).strip()][:10]
+        if not steps:
+            return "не удалось составить план, попробуй переформулировать"
+        conn.execute(
+            "INSERT INTO plans(chat_id, task, steps, done, created) VALUES(?, ?, ?, ?, ?)",
+            (self.current, task, json.dumps(steps, ensure_ascii=False), "[]", time.time()),
+        )
+        conn.commit()
+        lines = [f"план по задаче «{task}»:"]
+        for i, step in enumerate(steps, 1):
+            lines.append(f"  {i}. {step}")
+        lines.append("")
+        lines.append("/go — выполнить следующий шаг")
+        return "\n".join(lines)
+
+    def _go(self, conn) -> str:
+        row = conn.execute(
+            "SELECT id, task, steps, done FROM plans WHERE chat_id = ? ORDER BY id DESC LIMIT 1",
+            (self.current,),
+        ).fetchone()
+        if not row:
+            return "плана нет. Сначала: /plan задача"
+        plan_id, task, steps_json, done_json = row
+        steps = json.loads(steps_json)
+        done = set(json.loads(done_json))
+        pending = [i for i in range(len(steps)) if i not in done]
+        if not pending:
+            return "план уже выполнен на 100%"
+        idx = pending[0]
+        step = steps[idx]
+
+        action_text = self.client.complete(
+            [
+                {"role": "system", "content": ACT_PROMPT},
+                {"role": "user", "content": f"Задача: {task}\nШаг: {step}"},
+            ]
+        )
+        action = parse_json_block(action_text)
+        kind = str(action.get("action") or "chat")
+
+        if kind == "shell":
+            if meta_get(conn, "shell_enabled") != "1":
+                return "шаг требует cmd, но управление cmd выключено в настройках."
+            result = files_tool.run_shell(str(action.get("arg") or ""))
+        elif kind == "write":
+            result = files_tool.write_file(str(action.get("path") or ""), str(action.get("text") or ""))
+        elif kind == "read":
+            result = files_tool.read_file(str(action.get("path") or action.get("arg") or ""))
+        else:
+            result = str(action.get("text") or "")
+
+        done.add(idx)
+        conn.execute(
+            "UPDATE plans SET done = ? WHERE id = ?",
+            (json.dumps(sorted(done)), plan_id),
+        )
+        conn.commit()
+        pct = int(100 * len(done) / len(steps))
+        return (
+            f"шаг {idx + 1} из {len(steps)}: {step}\n"
+            f"{result}\n"
+            f"готово {pct}%"
+        )
+
+    def _plan_payload(self):
+        row = self.conn.execute(
+            "SELECT task, steps, done FROM plans WHERE chat_id = ? ORDER BY id DESC LIMIT 1",
+            (self.current,),
+        ).fetchone()
+        if not row:
+            return None
+        try:
+            steps = json.loads(row[1])
+            done = set(json.loads(row[2]))
+        except json.JSONDecodeError:
+            return None
+        pct = int(100 * len(done) / len(steps)) if steps else 0
+        return {
+            "task": row[0],
+            "percent": pct,
+            "steps": [{"text": s, "done": i in done} for i, s in enumerate(steps)],
+        }
 
     def _run_chat(self, text: str, draft_id: int) -> None:
         conn = open_db()

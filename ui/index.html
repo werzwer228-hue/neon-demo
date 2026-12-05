@@ -184,6 +184,16 @@
     background:linear-gradient(140deg,#ff8ec4,#e2549b);border:2px solid #fff;cursor:pointer;
     box-shadow:0 6px 14px -6px rgba(196,49,124,.9)}
 
+
+  .plan{padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.26)}
+  .plan-top{display:flex;justify-content:space-between;font-size:12.5px;color:#7a2f56;margin-bottom:6px}
+  .plan-bar{height:6px;border-radius:6px;background:rgba(255,255,255,.55);overflow:hidden}
+  .plan-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff8ec4,#e2549b);transition:width .45s var(--ease)}
+  .plan-steps{display:flex;flex-direction:column;gap:3px;margin-top:8px;font-size:12.5px;color:#5c1e3e}
+  .plan-steps .row-step{display:flex;gap:6px;align-items:flex-start}
+  .plan-steps .done{color:#9b7c93;text-decoration:line-through}
+  .plan-steps .mark{display:inline-block;width:13px;text-align:center}
+
   @media (max-width:820px){
     aside{display:none}
     .msg .bubble{max-width:94%}
@@ -207,7 +217,7 @@
 
   <div class="body">
     <section class="chat glass">
-      <div class="messages" id="messages"></div><div class="scrollbar" id="scrollTrack"><div class="thumb" id="scrollThumb"></div></div>
+      <div class="plan" id="planCard" style="display:none"><div class="plan-top"><span id="planTask"></span><span id="planPct"></span></div><div class="plan-bar"><i id="planFill"></i></div><div class="plan-steps" id="planSteps"></div></div><div class="messages" id="messages"></div><div class="scrollbar" id="scrollTrack"><div class="thumb" id="scrollThumb"></div></div>
       <div class="composer">
         <textarea id="input" placeholder="Напиши что нужно… «напиши калькулятор на рабочий стол», «сделай таблицу продаж», «нарисуй закат»"></textarea>
         <button class="send" id="send" title="Отправить">➜</button>
@@ -229,6 +239,9 @@
     <div class="field"><label>презентации</label><input id="dir_slides"></div>
     <div class="field"><label>картинки</label><input id="dir_images"></div>
     <div class="field"><label>код</label><input id="dir_code"></div>
+    <div class="field"><label>файлы</label><input type="checkbox" id="files_enabled" style="flex:0 0 auto;width:18px;height:18px;accent-color:#e2549b"></div>
+    <div class="field"><label>команды cmd</label><input type="checkbox" id="shell_enabled" style="flex:0 0 auto;width:18px;height:18px;accent-color:#e2549b"></div>
+    <div class="field"><label>спрашивать</label><input type="checkbox" id="files_confirm" style="flex:0 0 auto;width:18px;height:18px;accent-color:#e2549b"></div>
     <div class="field"><label>прозрачность</label><input type="range" id="alpha" min="60" max="100" value="96"></div>
     <div class="modal-actions">
       <button class="mini" id="closeModal">отмена</button>
@@ -364,6 +377,9 @@
     ['dir_work','dir_tables','dir_slides','dir_images','dir_code'].forEach(k => {
       payload[k] = document.getElementById(k).value.trim();
     });
+    payload.files_enabled = document.getElementById('files_enabled').checked ? '1' : '0';
+    payload.shell_enabled = document.getElementById('shell_enabled').checked ? '1' : '0';
+    payload.files_confirm = document.getElementById('files_confirm').checked ? '1' : '0';
     await window.pywebview.api.save_settings(payload);
     await window.pywebview.api.set_opacity(document.getElementById('alpha').value / 100);
     document.getElementById('modalBack').classList.remove('open');
@@ -413,6 +429,9 @@
     });
     modelSelect.value = st.model;
     if (st.alpha) document.getElementById('alpha').value = Math.round(st.alpha * 100);
+    document.getElementById('files_enabled').checked = !!st.files_enabled;
+    document.getElementById('shell_enabled').checked = !!st.shell_enabled;
+    document.getElementById('files_confirm').checked = !!st.files_confirm;
   }
   modelSelect.onchange = () => window.pywebview.api.set_model(modelSelect.value);
 
@@ -423,6 +442,28 @@
     const v = alphaInput.value / 100;
     alphaTimer = setTimeout(() => window.pywebview.api.set_opacity(v), 90);
   };
+
+
+  function renderPlan(p) {
+    const card = document.getElementById('planCard');
+    if (!p) { card.style.display = 'none'; return; }
+    card.style.display = '';
+    document.getElementById('planTask').textContent = p.task;
+    document.getElementById('planPct').textContent = p.percent + '%';
+    document.getElementById('planFill').style.width = p.percent + '%';
+    const box = document.getElementById('planSteps');
+    box.innerHTML = '';
+    p.steps.forEach((item) => {
+      const row = document.createElement('div');
+      row.className = 'row-step' + (item.done ? ' done' : '');
+      const mark = document.createElement('span');
+      mark.className = 'mark';
+      mark.textContent = item.done ? '✓' : '○';
+      row.appendChild(mark);
+      row.appendChild(document.createTextNode(item.text));
+      box.appendChild(row);
+    });
+  }
 
   function toast(text) {
     const el = document.getElementById('toast');
@@ -467,6 +508,7 @@
         addToolCard(s.tool.title, s.tool.path);
       }
       if (s.chats) renderChats(s.chats, s.current);
+      if ('plan' in s) renderPlan(s.plan);
       if (s.model && modelSelect.value !== s.model) modelSelect.value = s.model;
       if (s.loaded) renderMessages(s.loaded, s.current);
     } catch (e) { /* окно закрывается */ }
