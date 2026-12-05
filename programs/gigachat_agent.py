@@ -72,13 +72,33 @@ def _read_json(path: Path) -> dict:
     return data
 
 
+def config_dir() -> Path:
+    base = os.environ.get("APPDATA") or str(Path.home())
+    return Path(base) / "gigachat-agent"
+
+
+def config_path() -> Path:
+    return config_dir() / "config.json"
+
+
+def normalize_credentials(value: str) -> str:
+    """Принимает либо готовый Authorization key, либо пару client_id:client_secret."""
+    value = value.strip()
+    if not value:
+        return ""
+    if ":" in value:
+        return _b64(value)
+    return value
+
+
 def load_config(explicit_path: Optional[str]) -> Config:
-    """Ищет конфиг: аргумент, папка скрипта, домашняя папка, переменные окружения."""
+    """Ищет конфиг: аргумент, папка скрипта, AppData, домашняя папка, переменные окружения."""
     cfg = Config()
     candidates = []
     if explicit_path:
         candidates.append(Path(explicit_path).expanduser())
     candidates.append(Path(__file__).resolve().parent / "config.json")
+    candidates.append(config_path())
     candidates.append(Path.home() / ".gigachat" / "config.json")
 
     for path in candidates:
@@ -435,6 +455,75 @@ class ChatApp:
         self.status.configure(text=status)
 
 
+def prompt_for_credentials() -> Optional[Config]:
+    """Окно первого запуска: вставить ключ и сохранить его локально."""
+    try:
+        import tkinter as tk
+        from tkinter import messagebox
+    except Exception:
+        return None
+
+    root = tk.Tk()
+    root.title("GigaChat-агент — первый запуск")
+    root.geometry("520x280")
+    root.configure(bg="#1b1020")
+    root.resizable(False, False)
+
+    tk.Label(
+        root, text="Вставь Authorization key из GigaChat Studio",
+        bg="#1b1020", fg="#f3d7ea", font=("Segoe UI", 11, "bold"),
+    ).pack(pady=(22, 6))
+    tk.Label(
+        root,
+        text="Ключ сохранится только на этом компьютере, в папке пользователя.\n"
+             "В сам exe он не вшит — файл можно передавать кому угодно.",
+        bg="#1b1020", fg="#b796ab", font=("Segoe UI", 9), justify="center",
+    ).pack()
+
+    entry = tk.Entry(root, width=58, bg="#2a1730", fg="#f7e8f2", insertbackground="#ff8ec4", relief="flat")
+    entry.pack(pady=16, ipady=7)
+    entry.focus_set()
+
+    result: Dict[str, Optional[Config]] = {"cfg": None}
+
+    def save() -> None:
+        raw = normalize_credentials(entry.get())
+        if not raw:
+            messagebox.showwarning(APP_TITLE, "Поле пустое: вставь ключ.")
+            return
+        cfg = Config(credentials=raw)
+        try:
+            config_dir().mkdir(parents=True, exist_ok=True)
+            config_path().write_text(
+                json.dumps(
+                    {
+                        "credentials": cfg.credentials,
+                        "scope": cfg.scope,
+                        "model": cfg.model,
+                        "temperature": cfg.temperature,
+                        "system_prompt": cfg.system_prompt,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            messagebox.showerror(APP_TITLE, f"Не удалось сохранить ключ: {exc}")
+            return
+        result["cfg"] = cfg
+        root.destroy()
+
+    tk.Button(
+        root, text="Сохранить и запустить", command=save,
+        bg="#e2549b", fg="#2a0d1c", relief="flat", padx=20, pady=7,
+        activebackground="#ff8ec4", font=("Segoe UI", 10, "bold"),
+    ).pack()
+    root.bind("<Return>", lambda _event: save())
+    root.mainloop()
+    return result["cfg"]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="GigaChat desktop agent")
     parser.add_argument("--config", help="путь к config.json")
@@ -443,18 +532,20 @@ def main() -> int:
     try:
         cfg = load_config(args.config)
     except AgentError as exc:
-        print(exc, file=sys.stderr)
-        try:
-            import tkinter as tk
-            from tkinter import messagebox
+        cfg = prompt_for_credentials()
+        if not cfg:
+            print(exc, file=sys.stderr)
+            try:
+                import tkinter as tk
+                from tkinter import messagebox
 
-            root = tk.Tk()
-            root.withdraw()
-            messagebox.showerror(APP_TITLE, str(exc))
-            root.destroy()
-        except Exception:
-            pass
-        return 2
+                root = tk.Tk()
+                root.withdraw()
+                messagebox.showerror(APP_TITLE, str(exc))
+                root.destroy()
+            except Exception:
+                pass
+            return 2
 
     import tkinter as tk
 
