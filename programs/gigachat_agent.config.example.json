@@ -1,0 +1,9 @@
+{
+  "credentials": "ВСТАВЬ_AUTHORIZATION_KEY_ИЗ_ЛИЧНОГО_КАБИНЕТА",
+  "scope": "GIGACHAT_API_PERS",
+  "model": "GigaChat-Max",
+  "temperature": 0.7,
+  "system_prompt": "Ты полезный ассистент. Отвечай по-русски, кратко и по делу.",
+  "verify_ssl": true,
+  "ca_bundle": ""
+}

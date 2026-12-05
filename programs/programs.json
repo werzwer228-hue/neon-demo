@@ -30,5 +30,13 @@
     "version": "1.0",
     "size": "445 МБ",
     "date": "2026-12-05"
+  },
+  {
+    "title": "ИИ-агент GigaChat",
+    "file": "gigachat_agent.py",
+    "description": "Десктопный чат-агент на Python: потоковые ответы GigaChat-Max, выбор модели и температуры, сохранение переписки. Ключи — в config.json, не в коде. Нужен Python 3.10+.",
+    "version": "1.0",
+    "size": "19 КБ",
+    "date": "2026-12-05"
   }
 ]
