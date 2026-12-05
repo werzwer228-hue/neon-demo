@@ -39,7 +39,8 @@ CODE_PROMPT = (
 SLIDES_PROMPT = (
     "Сделай структуру презентации по описанию. Верни ТОЛЬКО JSON без markdown и пояснений: "
     '{"title": "Название", "slides": [{"title": "Заголовок слайда", "bullets": ["пункт", "пункт"]}]}. '
-    "6–8 слайдов, в каждом 3–5 коротких пунктов."
+    "6–8 слайдов, в каждом 3–5 коротких пунктов. "
+    "Держись строго заданной темы: никаких посторонних тем, примеров и отступлений."
 )
 
 
@@ -398,18 +399,17 @@ def ask_slides(client: GigaChatClient, description: str, target_dir: Path) -> Pa
 
     images: List[Path] = []
     slides = payload.get("slides") or []
+    style = "единый стиль для всей презентации: мягкий свет, розово-фиолетовая палитра, современная иллюстрация, без текста и надписей"
     for item in slides[:4]:
         title = item.get("title") if isinstance(item, dict) else ""
+        prompt = (
+            f"Иллюстрация строго по теме презентации «{description}» "
+            f"и конкретно по слайду «{title}». "
+            "Не добавляй ничего вне темы: только объекты, места и сюжеты, которые относятся именно к этой теме. "
+            f"{style}."
+        )
         try:
-            images.append(
-                generate_image(
-                    client,
-                    f"Иллюстрация для слайда «{title}». Тема: {description}",
-                    target_dir,
-                    1024,
-                    576,
-                )
-            )
+            images.append(generate_image(client, prompt, target_dir, 1024, 576))
         except Exception:
             break
 
