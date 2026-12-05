@@ -3,148 +3,448 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>программы — терминал</title>
-<meta name="description" content="Список моих программ: сборки, утилиты, эксперименты. Прямые ссылки на скачивание, контакты Steam и Discord.">
-<meta name="color-scheme" content="dark">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23050505'/%3E%3Ctext x='4' y='23' font-family='monospace' font-size='20' fill='%2338f07a'%3E%3E_%3C/text%3E%3C/svg%3E">
+<title>программы</title>
+<meta name="description" content="Витрина моих программ: сборки, виджеты, ядро, игры. Прямые ссылки на скачивание, контакты и встроенный синтезатор.">
+<meta name="color-scheme" content="light">
 <style>
   :root{
-    --bg:#060706;
-    --fg:#d8e2d8;
-    --dim:#6f8a72;
-    --green:#38f07a;
-    --line:#1d2a1f;
+    --plum:#43112c;
+    --plum-2:#6d2148;
+    --rose:#e2549b;
+    --pink:#ff8ec4;
+    --pink-soft:#ffd6e9;
+    --glass:rgba(255,255,255,.34);
+    --glass-strong:rgba(255,255,255,.55);
+    --edge:rgba(255,255,255,.65);
+    --shadow:0 24px 60px -22px rgba(96,14,55,.55);
+    --radius:26px;
+    --ease:cubic-bezier(.2,.9,.2,1);
   }
   *{box-sizing:border-box}
-  html,body{background:var(--bg)}
+  html,body{height:100%}
   body{
     margin:0;
-    color:var(--fg);
-    font-family:ui-monospace,SFMono-Regular,Consolas,"Cascadia Mono","Liberation Mono",Menlo,monospace;
-    font-size:15px;
-    line-height:1.55;
+    min-height:100%;
+    color:var(--plum);
+    font-family:"Segoe UI Variable Display","Segoe UI",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
     -webkit-font-smoothing:antialiased;
+    background:#ffd9ea;
+    overflow-x:hidden;
   }
-  .screen{
-    max-width:860px;
-    margin:0 auto;
-    padding:28px 20px 64px;
+
+  .wall{
+    position:fixed;
+    inset:-10vh -10vw;
+    z-index:0;
+    background:
+      radial-gradient(60% 50% at 18% 12%, #ffe6f2 0%, rgba(255,230,242,0) 70%),
+      radial-gradient(50% 45% at 82% 8%, #ffc6e2 0%, rgba(255,198,226,0) 72%),
+      radial-gradient(55% 50% at 70% 78%, #ff9fd0 0%, rgba(255,159,208,0) 70%),
+      radial-gradient(50% 45% at 12% 88%, #e7b6ff 0%, rgba(231,182,255,0) 72%),
+      linear-gradient(160deg,#ffe9f4 0%,#ffc9e4 42%,#f79bca 72%,#d76aa9 100%);
+    filter:saturate(1.05);
   }
-  a{color:var(--green);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
-  a:hover{background:var(--green);color:#04120a;text-decoration:none}
-  a:focus-visible,button:focus-visible{outline:1px dashed var(--green);outline-offset:2px}
+  .blob{
+    position:absolute;
+    border-radius:50%;
+    filter:blur(60px);
+    opacity:.55;
+    will-change:transform;
+  }
+  .b1{width:46vw;height:46vw;left:-8vw;top:-6vw;background:#ffb0d9;animation:drift1 22s var(--ease) infinite alternate}
+  .b2{width:38vw;height:38vw;right:-6vw;top:10vh;background:#c9a4ff;animation:drift2 27s var(--ease) infinite alternate}
+  .b3{width:52vw;height:52vw;left:20vw;bottom:-24vw;background:#ff8fc0;animation:drift3 31s var(--ease) infinite alternate}
+  .b4{width:26vw;height:26vw;right:12vw;bottom:6vh;background:#ffe0a8;animation:drift1 19s var(--ease) infinite alternate-reverse}
+  @keyframes drift1{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(6vw,4vh,0) scale(1.12)}}
+  @keyframes drift2{from{transform:translate3d(0,0,0) scale(1.05)}to{transform:translate3d(-7vw,6vh,0) scale(.94)}}
+  @keyframes drift3{from{transform:translate3d(0,0,0) scale(.96)}to{transform:translate3d(4vw,-5vh,0) scale(1.1)}}
 
-  .prompt{color:var(--green);user-select:none}
-  .path{color:var(--dim)}
-  .dim{color:var(--dim)}
-  .cmd{margin:0 0 10px}
-  .cmd + .out{margin:0 0 34px}
-  .out{margin:0 0 34px}
+  .grain{
+    position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.16;mix-blend-mode:soft-light;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+  }
 
+  .glass{
+    background:var(--glass);
+    border:1px solid var(--edge);
+    box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,.75), inset 0 -18px 40px -30px rgba(120,20,70,.5);
+    -webkit-backdrop-filter:blur(26px) saturate(1.7);
+    backdrop-filter:blur(26px) saturate(1.7);
+  }
+  @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+    .glass{background:rgba(255,255,255,.82)}
+  }
+
+  .shell{
+    position:relative;
+    z-index:2;
+    min-height:100svh;
+    display:flex;
+    flex-direction:column;
+    padding:18px clamp(14px,3vw,30px) 128px;
+  }
+
+  .bar{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:14px;
+    padding:10px 16px;
+    border-radius:18px;
+    font-size:13px;
+    letter-spacing:.01em;
+  }
+  .brand{display:flex;align-items:center;gap:10px;font-weight:650}
+  .brand .dot{
+    width:10px;height:10px;border-radius:50%;
+    background:radial-gradient(circle at 30% 30%,#fff,#ff6fb4 65%,#c62f7c);
+    box-shadow:0 0 0 3px rgba(255,255,255,.35);
+  }
+  .bar-right{display:flex;align-items:center;gap:10px;color:var(--plum-2)}
+
+  .eq{display:flex;align-items:flex-end;gap:2px;height:14px}
+  .eq i{display:block;width:3px;height:4px;border-radius:2px;background:var(--rose);transition:height .18s linear}
+  .eq.on i{animation:bar 900ms ease-in-out infinite}
+  .eq.on i:nth-child(2){animation-delay:.12s}
+  .eq.on i:nth-child(3){animation-delay:.24s}
+  .eq.on i:nth-child(4){animation-delay:.36s}
+  @keyframes bar{0%,100%{height:4px}50%{height:13px}}
+
+  .music-btn{
+    appearance:none;font:inherit;font-size:12.5px;
+    display:inline-flex;align-items:center;gap:8px;
+    padding:7px 12px;border-radius:12px;cursor:pointer;
+    border:1px solid rgba(255,255,255,.7);
+    background:rgba(255,255,255,.4);
+    color:var(--plum-2);
+    transition:transform .2s var(--ease),background .2s;
+  }
+  .music-btn:hover{transform:translateY(-1px);background:rgba(255,255,255,.6)}
+  .music-btn:focus-visible{outline:2px solid var(--plum-2);outline-offset:3px}
+
+  main{flex:1;display:flex;align-items:center;justify-content:center;padding:28px 0}
+
+  .hero{
+    width:min(760px,100%);
+    border-radius:32px;
+    padding:clamp(24px,4.4vw,46px);
+    text-align:center;
+    transform-style:preserve-3d;
+    transition:transform .3s var(--ease);
+    position:relative;
+    overflow:hidden;
+  }
+  .hero::after{
+    content:"";
+    position:absolute;inset:0;
+    background:linear-gradient(120deg,rgba(255,255,255,.55),rgba(255,255,255,0) 42%,rgba(255,255,255,.35) 96%);
+    pointer-events:none;
+  }
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--plum-2);
+    padding:6px 12px;border-radius:999px;
+    background:rgba(255,255,255,.35);
+    border:1px solid rgba(255,255,255,.6);
+    position:relative;z-index:1;
+  }
+  .eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--rose);box-shadow:0 0 10px var(--pink)}
   h1{
-    font-size:15px;
-    font-weight:400;
-    margin:0 0 34px;
-    color:var(--fg);
+    position:relative;z-index:1;
+    margin:18px 0 12px;
+    font-size:clamp(2.6rem,8vw,4.6rem);
+    line-height:.94;
+    letter-spacing:-.045em;
+    font-weight:700;
+    background:linear-gradient(120deg,#7a1b49 8%,#c2317c 46%,#ff74b6 96%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
   }
-  h1 .block{
-    display:inline-block;
-    color:var(--green);
+  .lede{
+    position:relative;z-index:1;
+    margin:0 auto;max-width:44ch;
+    font-size:clamp(.98rem,1.5vw,1.1rem);
+    line-height:1.6;color:#5c1e3e;
+  }
+  .cta{
+    position:relative;z-index:1;
+    display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:26px;
+  }
+  .pill{
+    appearance:none;font:inherit;font-size:14px;font-weight:600;
+    padding:12px 20px;border-radius:14px;cursor:pointer;text-decoration:none;
+    display:inline-flex;align-items:center;gap:9px;
+    border:1px solid rgba(255,255,255,.7);
+    background:rgba(255,255,255,.42);
+    color:var(--plum);
+    transition:transform .22s var(--ease),box-shadow .22s,background .22s;
+  }
+  .pill:hover{transform:translateY(-2px);background:rgba(255,255,255,.62);box-shadow:0 12px 26px -14px rgba(120,20,70,.6)}
+  .pill:active{transform:translateY(0) scale(.99)}
+  .pill.solid{
+    background:linear-gradient(140deg,#ff8ec4,#e2549b);
+    border-color:rgba(255,255,255,.45);
+    color:#fff;
+    box-shadow:0 14px 30px -12px rgba(196,49,124,.75), inset 0 1px 0 rgba(255,255,255,.6);
+  }
+  .pill.solid:hover{background:linear-gradient(140deg,#ff9ecd,#ec5da4)}
+  .pill svg{width:16px;height:16px;fill:currentColor}
+  .pill:focus-visible,.dock-btn:focus-visible,.close:focus-visible,.item:focus-visible{outline:2px solid var(--plum);outline-offset:3px}
+
+  .hint{position:relative;z-index:1;margin:22px 0 0;font-size:12.5px;color:#7a3a5c}
+
+  .dock-wrap{
+    position:fixed;left:0;right:0;bottom:18px;z-index:5;
+    display:flex;justify-content:center;padding:0 14px;
+  }
+  .dock{
+    display:flex;align-items:flex-end;gap:8px;
+    padding:10px 12px;border-radius:24px;
+  }
+  .dock-btn{
+    appearance:none;font:inherit;cursor:pointer;
+    width:74px;padding:8px 6px 6px;
+    display:flex;flex-direction:column;align-items:center;gap:5px;
+    border-radius:16px;border:1px solid rgba(255,255,255,.55);
+    background:rgba(255,255,255,.28);
+    color:var(--plum);
+    transition:transform .24s var(--ease),background .24s,box-shadow .24s;
+    will-change:transform;
+  }
+  .dock-btn svg{width:22px;height:22px;fill:currentColor}
+  .dock-btn span{font-size:10.5px;letter-spacing:.01em;color:var(--plum-2)}
+  .dock-btn:hover,.dock-btn:focus-visible{
+    transform:translateY(-8px) scale(1.16);
+    background:rgba(255,255,255,.58);
+    box-shadow:0 16px 30px -18px rgba(120,20,70,.8);
+  }
+  .dock-btn[aria-pressed="true"]{
+    background:linear-gradient(140deg,rgba(255,255,255,.7),rgba(255,190,222,.75));
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.8);
+  }
+  .separator{width:1px;align-self:stretch;margin:6px 2px;background:rgba(120,20,70,.18)}
+
+  .panel{
+    position:fixed;
+    z-index:20;
+    left:50%;top:50%;
+    width:min(520px,calc(100vw - 32px));
+    max-height:min(72svh,620px);
+    display:flex;flex-direction:column;
+    border-radius:24px;
+    transform:translate(-50%,-50%) translateY(16px) scale(.96);
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .26s var(--ease),transform .34s var(--ease);
+  }
+  .panel.open{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) translateY(0) scale(1)}
+  .panel.dragging{transition:opacity .2s,transform .2s}
+  .panel-head{
+    display:flex;align-items:center;gap:10px;
+    padding:12px 14px;
+    border-bottom:1px solid rgba(255,255,255,.45);
+    cursor:grab;
+    touch-action:none;
+  }
+  .panel-head:active{cursor:grabbing}
+  .dots{display:flex;gap:6px}
+  .dots i{width:10px;height:10px;border-radius:50%;background:#ff6fae;box-shadow:inset 0 0 0 1px rgba(120,20,70,.15)}
+  .dots i:nth-child(2){background:#ffb08a}
+  .dots i:nth-child(3){background:#9be8c8}
+  .panel-head h2{margin:0;font-size:13.5px;font-weight:650;letter-spacing:.01em;color:var(--plum)}
+  .close{
+    margin-left:auto;appearance:none;border:0;cursor:pointer;
+    width:28px;height:28px;border-radius:9px;
+    background:rgba(255,255,255,.45);
+    color:var(--plum);
+    font-size:17px;line-height:1;
+    transition:background .2s;
+  }
+  .close:hover{background:rgba(255,255,255,.75)}
+  .panel-body{padding:12px;overflow:auto;overscroll-behavior:contain}
+  .panel-body::-webkit-scrollbar{width:8px}
+  .panel-body::-webkit-scrollbar-thumb{background:rgba(120,20,70,.2);border-radius:8px}
+
+  .item{
+    display:flex;gap:12px;align-items:flex-start;
+    padding:13px;border-radius:16px;margin-bottom:8px;
+    text-decoration:none;color:inherit;
+    border:1px solid transparent;
+    background:rgba(255,255,255,.32);
+    transition:transform .2s var(--ease),background .2s,border-color .2s,box-shadow .2s;
+  }
+  .item:last-child{margin-bottom:0}
+  .item:hover{
+    transform:translateY(-2px);
+    background:rgba(255,255,255,.58);
+    border-color:rgba(255,255,255,.8);
+    box-shadow:0 14px 26px -18px rgba(120,20,70,.7);
+  }
+  .item .badge{
+    flex:0 0 auto;width:38px;height:38px;border-radius:12px;
+    display:grid;place-items:center;
+    background:linear-gradient(150deg,#ffd0e6,#ff9ecb);
+    border:1px solid rgba(255,255,255,.7);
+    color:#8a2352;font-size:15px;
+  }
+  .item .txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+  .item .txt b{font-size:14.5px;font-weight:650;letter-spacing:-.01em}
+  .item .txt em{font-style:normal;font-size:12px;color:#8a3f63}
+  .item .txt span{font-size:12.5px;line-height:1.45;color:#6b2444}
+  .item .get{
+    align-self:center;flex:0 0 auto;
+    font-size:12px;font-weight:650;color:#8a2352;
+    padding:6px 10px;border-radius:10px;
+    background:rgba(255,255,255,.55);
+    border:1px solid rgba(255,255,255,.8);
   }
 
-  .entry{
-    padding:0 0 14px;
-    margin:0 0 14px;
-    border-bottom:1px dashed var(--line);
+  .contact{
+    display:flex;align-items:center;gap:12px;
+    padding:12px 13px;border-radius:16px;margin-bottom:8px;
+    background:rgba(255,255,255,.32);
+    border:1px solid transparent;
   }
-  .entry:last-child{border-bottom:0;margin-bottom:0;padding-bottom:0}
-  .entry .name{margin:0}
-  .entry .name .num{color:var(--dim);margin-right:8px}
-  .entry .meta{color:var(--dim);margin:2px 0 4px;font-size:14px}
-  .entry .desc{margin:4px 0 6px;font-size:14px;color:#b9c8ba}
-  .entry .get{font-size:14px}
-
-  .kv{
-    display:grid;
-    grid-template-columns:9ch 1fr;
-    gap:2px 12px;
-    font-size:14px;
+  .contact .badge{background:linear-gradient(150deg,#e6d3ff,#c9a4ff);color:#4a2a7a}
+  .contact .txt{min-width:0;flex:1}
+  .contact .txt b{display:block;font-size:13.5px}
+  .contact .txt a,.contact .txt span.nick{font-size:12.5px;color:#7a2f56;word-break:break-all}
+  .contact .txt a{color:#8a2352}
+  .mini{
+    appearance:none;font:inherit;font-size:12px;font-weight:600;
+    padding:7px 11px;border-radius:10px;cursor:pointer;
+    border:1px solid rgba(255,255,255,.8);
+    background:rgba(255,255,255,.55);
+    color:#8a2352;
+    transition:background .2s,transform .2s;
   }
-  .kv dt{color:var(--dim)}
-  .kv dd{margin:0;overflow-wrap:anywhere}
+  .mini:hover{background:rgba(255,255,255,.8);transform:translateY(-1px)}
+  .status{font-size:11.5px;color:#7a2f56;height:1em}
 
-  button.copy{
-    appearance:none;
-    background:none;
-    border:0;
-    padding:0;
-    color:var(--green);
-    font:inherit;
-    font-size:14px;
-    cursor:pointer;
-    text-decoration:underline;
-    text-decoration-style:dotted;
-    text-underline-offset:3px;
+  .music-panel{display:flex;flex-direction:column;gap:14px}
+  .music-panel p{margin:0;font-size:13px;line-height:1.55;color:#5c1e3e}
+  .big-music{
+    display:flex;align-items:center;gap:14px;
+    padding:16px;border-radius:18px;
+    background:rgba(255,255,255,.36);
+    border:1px solid rgba(255,255,255,.7);
   }
-  button.copy:hover{background:var(--green);color:#04120a;text-decoration:none}
+  .big-music .eq{height:28px;gap:3px}
+  .big-music .eq i{width:5px;height:6px}
+  @keyframes barBig{0%,100%{height:6px}50%{height:26px}}
+  .big-music .eq.on i{animation-name:barBig;animation-duration:760ms}
+  .big-music .meta{font-size:12px;color:#7a3a5c}
+  .big-music .t{font-size:14px;font-weight:650}
 
-  .cursor{
-    display:inline-block;
-    width:.62em;
-    height:1.05em;
-    margin-left:2px;
-    background:var(--green);
-    vertical-align:-2px;
-    animation:blink 1.1s steps(1) infinite;
-  }
-  @keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+  .empty{font-size:13px;color:#7a3a5c;padding:16px 6px}
 
-  .note{color:var(--dim);font-size:13.5px;margin-top:40px;padding-top:14px;border-top:1px dashed var(--line)}
-
-  @media (max-width:560px){
-    body{font-size:14px}
-    .screen{padding:20px 16px 48px}
-    .kv{grid-template-columns:1fr;gap:0}
-    .kv dt{margin-top:6px}
-    .cmd+.out,.out{margin-bottom:26px}
+  @media (max-width:640px){
+    .panel{
+      left:0;right:0;top:auto;bottom:0;
+      width:100%;max-height:74svh;
+      border-radius:24px 24px 0 0;
+      transform:translateY(100%);
+    }
+    .panel.open{transform:translateY(0)}
+    .panel-head{cursor:default}
+    .dock-btn{width:62px}
+    .dock-btn span{display:none}
+    .dock-btn svg{width:20px;height:20px}
+    .shell{padding-bottom:110px}
+    .hint{display:none}
   }
   @media (prefers-reduced-motion:reduce){
-    .cursor{animation:none}
+    .blob{animation:none}
+    .hero{transition:none}
+    .panel,.item,.pill,.dock-btn{transition-duration:.01ms}
+    .eq.on i{animation:none;height:10px}
   }
 </style>
 </head>
 <body>
-<main class="screen">
-  <h1><span class="block">программы</span> <span class="dim">// сборки, утилиты, эксперименты</span></h1>
+<div class="wall" aria-hidden="true">
+  <span class="blob b1"></span>
+  <span class="blob b2"></span>
+  <span class="blob b3"></span>
+  <span class="blob b4"></span>
+</div>
+<div class="grain" aria-hidden="true"></div>
 
-  <p class="cmd"><span class="prompt">~ $</span> ls programs/</p>
-  <div class="out" id="list"></div>
+<div class="shell">
+  <header class="bar glass">
+    <div class="brand"><span class="dot" aria-hidden="true"></span>программы</div>
+    <div class="bar-right">
+      <span id="clock">--:--</span>
+      <span class="separator" aria-hidden="true" style="height:18px"></span>
+      <button class="music-btn" type="button" id="musicTop" aria-pressed="false">
+        <span class="eq" id="eqTop" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span id="musicTopLabel">музыка</span>
+      </button>
+    </div>
+  </header>
 
-  <p class="cmd"><span class="prompt">~ $</span> cat contacts.txt</p>
-  <dl class="out kv">
-    <dt>steam</dt>
-    <dd><a href="https://steamcommunity.com/profiles/76561199575194684/" rel="noopener">steamcommunity.com/profiles/76561199575194684</a></dd>
-    <dt>discord</dt>
-    <dd><span id="discord" data-nick="baffik1234">baffik1234</span> · <button class="copy" type="button" id="copy">[скопировать]</button> <span id="copyStatus" role="status" aria-live="polite" class="dim"></span></dd>
-  </dl>
+  <main>
+    <section class="hero glass" id="hero">
+      <span class="eyebrow"><i aria-hidden="true"></i>сборки · виджеты · ядро · игры</span>
+      <h1>программы</h1>
+      <p class="lede">Всё, что я сделал, лежит здесь: по одному файлу на программу, скачивание прямое. Панели можно двигать, а музыка внутри страницы — синтезатор, а не запись.</p>
+      <div class="cta">
+        <button class="pill solid" type="button" data-open="programs">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>
+          Список программ
+        </button>
+        <button class="pill" type="button" data-open="contacts">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9 8.9 8.9 0 0 0 1.4 4.8L3 21l4.4-1.3A9 9 0 1 0 12 3Zm-3.4 9.6a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm3.4 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm3.4 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Z"/></svg>
+          Контакты
+        </button>
+      </div>
+      <p class="hint">Курсор двигает фон и наклоняет панель. Внизу — док, из него открываются окна.</p>
+    </section>
+  </main>
+</div>
 
-  <p class="cmd"><span class="prompt">~ $</span> cat readme.txt</p>
-  <div class="out">
-    Скачивание прямое: файл открывается по ссылке, без регистраций и зеркал.<br>
-    APK ставятся вручную — разреши установку из неизвестных источников.<br>
-    exe без цифровой подписи: Windows может показать SmartScreen, жми «Подробнее» → «Выполнить в любом случае».
+<div class="dock-wrap">
+  <div class="dock glass" role="toolbar" aria-label="Разделы">
+    <button class="dock-btn" type="button" data-open="programs" aria-label="Программы">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>
+      <span>программы</span>
+    </button>
+    <button class="dock-btn" type="button" data-open="contacts" aria-label="Контакты">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9 8.9 8.9 0 0 0 1.4 4.8L3 21l4.4-1.3A9 9 0 1 0 12 3Zm-3.4 9.6a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm3.4 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm3.4 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Z"/></svg>
+      <span>контакты</span>
+    </button>
+    <span class="separator" aria-hidden="true"></span>
+    <button class="dock-btn" type="button" data-open="music" aria-label="Музыка" id="musicDock" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18a3 3 0 1 1-2-2.8V6l10-2v10.2A3 3 0 1 1 15 12V7.6L9 8.8Z"/></svg>
+      <span>музыка</span>
+    </button>
   </div>
+</div>
 
-  <p class="cmd"><span class="prompt">~ $</span> <span class="cursor" aria-hidden="true"></span></p>
-
-  <p class="note">Страница статическая, без аккаунтов и сбора данных. Список программ собирается из programs/programs.json.</p>
-</main>
+<section class="panel glass" id="panel" role="dialog" aria-modal="false" aria-labelledby="panelTitle" hidden>
+  <div class="panel-head" id="panelHead">
+    <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    <h2 id="panelTitle">Программы</h2>
+    <button class="close" type="button" id="panelClose" aria-label="Закрыть окно">×</button>
+  </div>
+  <div class="panel-body" id="panelBody"></div>
+</section>
 
 <script>
 (function () {
   "use strict";
 
-  var listEl = document.getElementById("list");
+  var panel = document.getElementById("panel");
+  var panelTitle = document.getElementById("panelTitle");
+  var panelBody = document.getElementById("panelBody");
+  var panelHead = document.getElementById("panelHead");
+  var panelClose = document.getElementById("panelClose");
+  var hero = document.getElementById("hero");
+  var wall = document.querySelector(".wall");
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  var programs = [];
+  var loaded = false;
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -153,69 +453,88 @@
     return n;
   }
 
-  function entry(item, index) {
-    var box = el("div", "entry");
+  function clock() {
+    var d = new Date();
+    var h = String(d.getHours()).padStart(2, "0");
+    var m = String(d.getMinutes()).padStart(2, "0");
+    document.getElementById("clock").textContent = h + ":" + m;
+  }
+  clock();
+  setInterval(clock, 20000);
 
-    var name = el("p", "name");
-    name.appendChild(el("span", "num", "[" + (index + 1) + "]"));
-    var title = el("a", null, item.title || "без названия");
+  function programRow(item) {
     var external = /^https?:\/\//i.test(item.url || "");
-    if (external) {
-      title.href = item.url;
-      title.setAttribute("rel", "noopener");
-    } else {
-      title.href = "programs/" + String(item.file || "").replace(/^\/+/, "");
-      title.setAttribute("download", "");
-    }
-    name.appendChild(title);
-    box.appendChild(name);
+    var a = el("a", "item");
+    a.href = external ? item.url : "programs/" + String(item.file || "").replace(/^\/+/, "");
+    if (external) a.setAttribute("rel", "noopener");
+    else a.setAttribute("download", "");
 
+    var badge = el("span", "badge", String((item.title || "?")).trim().charAt(0).toUpperCase());
+    var txt = el("span", "txt");
+    txt.appendChild(el("b", null, item.title || "без названия"));
     var meta = [item.version, item.size, item.date].filter(Boolean).join(" · ");
-    if (meta) box.appendChild(el("p", "meta", meta));
-
-    if (item.description) box.appendChild(el("p", "desc", item.description));
-
-    if (item.file) {
-      var get = el("p", "get");
-      get.appendChild(el("span", "dim", "-> "));
-      var link = el("a", null, item.file);
-      link.href = "programs/" + String(item.file).replace(/^\/+/, "");
-      link.setAttribute("download", "");
-      get.appendChild(link);
-      box.appendChild(get);
-    }
-
-    return box;
+    if (meta) txt.appendChild(el("em", null, meta));
+    if (item.description) txt.appendChild(el("span", null, item.description));
+    var get = el("span", "get", "скачать");
+    a.appendChild(badge);
+    a.appendChild(txt);
+    a.appendChild(get);
+    return a;
   }
 
-  function render(items) {
-    listEl.textContent = "";
-    if (!items.length) {
-      listEl.appendChild(el("p", "dim", "пусто — программ пока нет"));
-      return;
+  function renderPrograms() {
+    panelBody.textContent = "";
+    var box = el("div");
+    if (!programs.length) {
+      box.appendChild(el("p", "empty", "список пуст — файлы появятся позже"));
+    } else {
+      programs.forEach(function (item) { box.appendChild(programRow(item)); });
     }
-    items.forEach(function (item, i) {
-      listEl.appendChild(entry(item, i));
+    panelBody.appendChild(box);
+  }
+
+  function renderContacts() {
+    panelBody.textContent = "";
+
+    var steam = el("div", "contact");
+    var sb = el("span", "badge", "S");
+    var st = el("span", "txt");
+    st.appendChild(el("b", null, "Steam"));
+    var sa = el("a", null, "steamcommunity.com/profiles/76561199575194684");
+    sa.href = "https://steamcommunity.com/profiles/76561199575194684/";
+    sa.rel = "noopener";
+    st.appendChild(sa);
+    steam.appendChild(sb);
+    steam.appendChild(st);
+    panelBody.appendChild(steam);
+
+    var dc = el("div", "contact");
+    var db = el("span", "badge", "D");
+    var dt = el("span", "txt");
+    dt.appendChild(el("b", null, "Discord"));
+    dt.appendChild(el("span", "nick", "baffik1234"));
+    var copy = el("button", "mini", "скопировать");
+    copy.type = "button";
+    copy.addEventListener("click", function () {
+      var text = "baffik1234";
+      function done(ok) {
+        copy.textContent = ok ? "готово" : "выдели вручную";
+        setTimeout(function () { copy.textContent = "скопировать"; }, 1800);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(legacyCopy(text)); });
+      } else {
+        done(legacyCopy(text));
+      }
     });
-  }
+    dc.appendChild(db);
+    dc.appendChild(dt);
+    dc.appendChild(copy);
+    panelBody.appendChild(dc);
 
-  function load() {
-    if (!window.fetch || location.protocol === "file:") { render([]); return; }
-    fetch("programs/programs.json", { cache: "no-store" })
-      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then(function (data) {
-        var items = Array.isArray(data) ? data.filter(function (x) { return x && (x.file || x.url); }) : [];
-        render(items);
-      })
-      .catch(function () {
-        listEl.textContent = "";
-        listEl.appendChild(el("p", "dim", "не удалось загрузить список — обнови страницу"));
-      });
+    var note = el("p", "empty", "Пиши по любому поводу: баг, идея, вопрос по установке.");
+    panelBody.appendChild(note);
   }
-
-  var copyBtn = document.getElementById("copy");
-  var copyStatus = document.getElementById("copyStatus");
-  var nick = document.getElementById("discord").getAttribute("data-nick");
 
   function legacyCopy(text) {
     var ta = document.createElement("textarea");
@@ -231,19 +550,295 @@
     return ok;
   }
 
-  copyBtn.addEventListener("click", function () {
-    function done(ok) {
-      copyStatus.textContent = ok ? "ok" : "не вышло — выдели вручную";
-      window.setTimeout(function () { copyStatus.textContent = ""; }, 2200);
+  function renderMusic() {
+    panelBody.textContent = "";
+    var wrap = el("div", "music-panel");
+    var box = el("div", "big-music");
+    var eq = el("span", "eq", null);
+    eq.id = "eqPanel";
+    for (var i = 0; i < 5; i++) eq.appendChild(document.createElement("i"));
+    var info = el("div", "");
+    info.appendChild(el("div", "t", "синтезатор"));
+    info.appendChild(el("div", "meta", "аккорды, бас и арпеджио генерируются в браузере"));
+    var btn = el("button", "mini", "включить");
+    btn.type = "button";
+    btn.addEventListener("click", function () { toggleMusic(); });
+    box.appendChild(eq);
+    box.appendChild(info);
+    box.appendChild(btn);
+    wrap.appendChild(box);
+    wrap.appendChild(el("p", null, "Звук создаётся на месте осцилляторами Web Audio: ни одного файла, ни одной загрузки. Всё, что нужно — разрешение на воспроизведение одним нажатием."));
+    panelBody.appendChild(wrap);
+    musicBtn = btn;
+    eqPanel = eq;
+    syncMusicUI();
+  }
+
+  function open(name) {
+    if (name === "programs") {
+      panelTitle.textContent = "Программы";
+      renderPrograms();
+    } else if (name === "contacts") {
+      panelTitle.textContent = "Контакты";
+      renderContacts();
+    } else if (name === "music") {
+      panelTitle.textContent = "Музыка";
+      renderMusic();
     }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(nick).then(function () { done(true); }, function () { done(legacyCopy(nick)); });
-    } else {
-      done(legacyCopy(nick));
-    }
+    panel.hidden = false;
+    panel.classList.remove("open");
+    void panel.offsetWidth;
+    panel.classList.add("open");
+    if (window.innerWidth > 640) resetPanelPosition();
+    panelClose.focus({ preventScroll: true });
+  }
+
+  function close() {
+    panel.classList.remove("open");
+    panel.hidden = true;
+  }
+
+  function resetPanelPosition() {
+    panel.style.left = "50%";
+    panel.style.top = "50%";
+    panel.style.transform = "";
+  }
+
+  panelClose.addEventListener("click", close);
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !panel.hidden) close();
   });
 
+  document.querySelectorAll("[data-open]").forEach(function (b) {
+    b.addEventListener("click", function () { open(b.dataset.open); });
+  });
+
+  var dragging = false, sx = 0, sy = 0, px = 0, py = 0;
+
+  panelHead.addEventListener("pointerdown", function (e) {
+    if (window.innerWidth <= 640) return;
+    if (e.target.closest("button")) return;
+    dragging = true;
+    panel.classList.add("dragging");
+    var r = panel.getBoundingClientRect();
+    px = r.left + r.width / 2;
+    py = r.top + r.height / 2;
+    sx = e.clientX;
+    sy = e.clientY;
+    panelHead.setPointerCapture(e.pointerId);
+  });
+
+  panelHead.addEventListener("pointermove", function (e) {
+    if (!dragging) return;
+    var x = px + (e.clientX - sx);
+    var y = py + (e.clientY - sy);
+    var halfW = panel.offsetWidth / 2;
+    var halfH = panel.offsetHeight / 2;
+    x = Math.max(halfW + 8, Math.min(window.innerWidth - halfW - 8, x));
+    y = Math.max(halfH + 8, Math.min(window.innerHeight - halfH - 8, y));
+    panel.style.left = x + "px";
+    panel.style.top = y + "px";
+    panel.style.transform = "translate(-50%,-50%)";
+  });
+
+  function endDrag() {
+    dragging = false;
+    panel.classList.remove("dragging");
+  }
+  panelHead.addEventListener("pointerup", endDrag);
+  panelHead.addEventListener("pointercancel", endDrag);
+
+  if (!reduce.matches) {
+    window.addEventListener("pointermove", function (e) {
+      var x = e.clientX / window.innerWidth - 0.5;
+      var y = e.clientY / window.innerHeight - 0.5;
+      wall.style.transform = "translate3d(" + (-x * 18).toFixed(1) + "px," + (-y * 14).toFixed(1) + "px,0)";
+      hero.style.transform = "rotateX(" + (-y * 5).toFixed(2) + "deg) rotateY(" + (x * 6).toFixed(2) + "deg) translateY(-2px)";
+    }, { passive: true });
+
+    window.addEventListener("pointerleave", function () {
+      wall.style.transform = "";
+      hero.style.transform = "";
+    });
+  }
+
+  var AC = window.AudioContext || window.webkitAudioContext;
+  var ac = null, master = null, playing = false, timer = null, nextTime = 0, step = 0;
+  var musicBtn = null, eqPanel = null;
+  var BPM = 92, BEAT = 60 / BPM, STEP = BEAT / 2;
+  var CHORDS = [
+    [220.00, 261.63, 329.63],
+    [174.61, 220.00, 261.63],
+    [130.81, 196.00, 246.94],
+    [196.00, 246.94, 293.66]
+  ];
+  var ARP = [0, 2, 1, 2, 0, 2, 1, 3];
+
+  function audio() {
+    if (ac) return;
+    ac = new AC();
+    master = ac.createGain();
+    master.gain.value = 0;
+    var comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -18;
+    comp.ratio.value = 6;
+    master.connect(comp);
+    comp.connect(ac.destination);
+  }
+
+  function env(node, t, a, d, peak) {
+    node.gain.setValueAtTime(0.0001, t);
+    node.gain.exponentialRampToValueAtTime(peak, t + a);
+    node.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+  }
+
+  function kick(t) {
+    var o = ac.createOscillator();
+    var g = ac.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(140, t);
+    o.frequency.exponentialRampToValueAtTime(46, t + 0.12);
+    env(g, t, 0.004, 0.16, 0.55);
+    o.connect(g).connect(master);
+    o.start(t);
+    o.stop(t + 0.22);
+  }
+
+  function hat(t) {
+    var len = 0.05;
+    var buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * len), ac.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    var src = ac.createBufferSource();
+    src.buffer = buf;
+    var hp = ac.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 6500;
+    var g = ac.createGain();
+    g.gain.value = 0.09;
+    src.connect(hp).connect(g).connect(master);
+    src.start(t);
+  }
+
+  function bass(t, f) {
+    var o = ac.createOscillator();
+    var g = ac.createGain();
+    var lp = ac.createBiquadFilter();
+    o.type = "sawtooth";
+    o.frequency.value = f / 2;
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(420, t);
+    lp.frequency.exponentialRampToValueAtTime(160, t + 0.3);
+    env(g, t, 0.01, 0.3, 0.16);
+    o.connect(lp).connect(g).connect(master);
+    o.start(t);
+    o.stop(t + 0.36);
+  }
+
+  function lead(t, f) {
+    var o = ac.createOscillator();
+    var g = ac.createGain();
+    var lp = ac.createBiquadFilter();
+    o.type = "triangle";
+    o.frequency.value = f * 2;
+    lp.type = "lowpass";
+    lp.frequency.value = 5200;
+    env(g, t, 0.006, 0.16, 0.075);
+    o.connect(lp).connect(g).connect(master);
+    o.start(t);
+    o.stop(t + 0.2);
+  }
+
+  function pad(t, chord) {
+    chord.forEach(function (f, i) {
+      var o = ac.createOscillator();
+      var g = ac.createGain();
+      var lp = ac.createBiquadFilter();
+      o.type = "sawtooth";
+      o.frequency.value = f;
+      o.detune.value = i % 2 ? 7 : -7;
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(900, t);
+      lp.frequency.linearRampToValueAtTime(2100, t + 0.5);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.045, t + 0.55);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + BEAT * 2);
+      o.connect(lp).connect(g).connect(master);
+      o.start(t);
+      o.stop(t + BEAT * 2 + 0.05);
+    });
+  }
+
+  function schedule() {
+    var bar = Math.floor(step / 8) % CHORDS.length;
+    var chord = CHORDS[bar];
+    while (nextTime < ac.currentTime + 0.2) {
+      var s = step % 8;
+      if (s === 0) pad(nextTime, chord);
+      if (s === 0 || s === 4) kick(nextTime);
+      if (s % 2 === 1) hat(nextTime);
+      if (s === 0 || s === 3 || s === 6) bass(nextTime, chord[0]);
+      lead(nextTime, chord[ARP[s] % chord.length]);
+      nextTime += STEP;
+      step++;
+    }
+  }
+
+  function syncMusicUI() {
+    var top = document.getElementById("musicTop");
+    var topEq = document.getElementById("eqTop");
+    var dock = document.getElementById("musicDock");
+    top.setAttribute("aria-pressed", playing ? "true" : "false");
+    dock.setAttribute("aria-pressed", playing ? "true" : "false");
+    document.getElementById("musicTopLabel").textContent = playing ? "играет" : "музыка";
+    topEq.classList.toggle("on", playing);
+    if (eqPanel) eqPanel.classList.toggle("on", playing);
+    if (musicBtn) musicBtn.textContent = playing ? "выключить" : "включить";
+  }
+
+  function toggleMusic() {
+    if (!AC) return;
+    if (!ac) audio();
+    if (!playing) {
+      if (ac.state === "suspended") ac.resume();
+      playing = true;
+      step = 0;
+      nextTime = ac.currentTime + 0.08;
+      master.gain.cancelScheduledValues(ac.currentTime);
+      master.gain.setValueAtTime(0.0001, ac.currentTime);
+      master.gain.exponentialRampToValueAtTime(0.5, ac.currentTime + 0.6);
+      timer = setInterval(schedule, 25);
+    } else {
+      playing = false;
+      clearInterval(timer);
+      master.gain.cancelScheduledValues(ac.currentTime);
+      master.gain.setValueAtTime(master.gain.value, ac.currentTime);
+      master.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.35);
+    }
+    syncMusicUI();
+  }
+
+  document.getElementById("musicTop").addEventListener("click", toggleMusic);
+  document.getElementById("musicDock").addEventListener("click", toggleMusic);
+  document.getElementById("musicDock").addEventListener("click", function () {
+    if (panel.hidden || panelTitle.textContent !== "Музыка") open("music");
+  });
+
+  function load() {
+    if (!window.fetch || location.protocol === "file:") { loaded = true; return; }
+    fetch("programs/programs.json", { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (data) {
+        programs = Array.isArray(data) ? data.filter(function (x) { return x && (x.file || x.url); }) : [];
+        loaded = true;
+      })
+      .catch(function () { loaded = true; });
+  }
+
   load();
+  renderPrograms();
+  syncMusicUI();
 })();
 </script>
 </body>
