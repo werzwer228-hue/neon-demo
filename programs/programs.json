@@ -22,5 +22,13 @@
     "version": "0.1",
     "size": "44,9 МБ",
     "date": "2026-11-22"
+  },
+  {
+    "title": "player.exe",
+    "url": "https://github.com/werzwer228-hue/neon-demo/releases/download/player-v1/player.exe",
+    "description": "Плеер для Windows. Файл без цифровой подписи — при первом запуске Windows может показать предупреждение SmartScreen, тогда выбери «Подробнее» → «Выполнить в любом случае».",
+    "version": "1.0",
+    "size": "445 МБ",
+    "date": "2026-12-05"
   }
 ]

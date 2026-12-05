@@ -518,8 +518,13 @@
   function card(item) {
     var a = document.createElement("a");
     a.className = "prog";
-    a.href = "programs/" + String(item.file || "").replace(/^\/+/, "");
-    a.setAttribute("download", "");
+    var external = /^https?:\/\//i.test(item.url || "");
+    a.href = external ? item.url : "programs/" + String(item.file || "").replace(/^\/+/, "");
+    if (external) {
+      a.setAttribute("rel", "noopener");
+    } else {
+      a.setAttribute("download", "");
+    }
     var h = document.createElement("h3");
     h.textContent = item.title || "Без названия";
     a.appendChild(h);
