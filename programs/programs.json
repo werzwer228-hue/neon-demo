@@ -40,13 +40,13 @@
     "date": "2026-12-05"
   },
   {
-    "title": "ИИ-агент GigaChat",
-    "url": "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/gigachat-agent.exe",
+    "title": "ИИ-агент GigaChat (cmd)",
+    "url": "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/gigachat-agent-cli.exe",
     "icon": "assets/icons/agent.jpg",
-    "description": "Десктопный чат-агент на GigaChat-Max: потоковые ответы, выбор модели и температуры, сохранение переписки.",
-    "details": "Чат-агент для GigaChat, собранный в один exe. Python на компьютере не нужен.\n\nЧто умеет:\n— потоковые ответы GigaChat-Max;\n— выбор модели (Max, Pro, Plus, базовая) и температуры;\n— сохранение переписки в txt;\n— если Max недоступен на тарифе, сам переключается на базовую модель.\n\nКлюч доступа не вшит в exe: рядом с файлом нужен config.json с полем credentials (Authorization key из GigaChat Studio) и scope GIGACHAT_API_PERS.\n\nПервый запуск: Windows покажет SmartScreen — «Подробнее» → «Выполнить в любом случае».",
+    "description": "Консольный чат-агент для cmd и PowerShell: печатаешь сообщение, жмёшь Enter — ответ идёт потоком. Модель GigaChat-Max, команды для модели и температуры.",
+    "details": "Консольный агент: работает прямо в cmd или PowerShell, без отдельного окна.\n\nЗапуск:\n1. Скачай exe в отдельную папку и запусти — откроется консоль.\n2. При первом запуске вставь Authorization key из GigaChat Studio. Ключ сохранится в %APPDATA%\\gigachat-agent\\config.json.\n3. Дальше просто печатай сообщение и жми Enter.\n\nКоманды:\n/help — справка\n/model GigaChat-Max — сменить модель\n/temp 0.8 — температура\n/reset — очистить историю\n/save chat.txt — сохранить переписку\n/key — заменить ключ\n/exit — выход\n\nЕсли Max недоступен на тарифе, агент сам переключится на базовую GigaChat.",
     "version": "1.0",
-    "size": "10,5 МБ",
+    "size": "10,6 МБ",
     "date": "2026-12-05"
   }
 ]
