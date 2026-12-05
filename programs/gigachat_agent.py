@@ -1,18 +1,13 @@
 ﻿#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-GigaChat desktop agent.
+GigaChat desktop agent with persistent chat history.
 
-Минимальный чат-клиент для GigaChat API с потоковым ответом.
-Зависимостей нет: только стандартная библиотека Python 3.9+.
+Одно окно: чат слева, история чатов справа. Вся переписка хранится в SQLite
+в папке пользователя и переживает аварийное закрытие процесса: каждое
+сообщение коммитится сразу, ответ ассистента дописывается по ходу потока.
 
-Ключи не хранятся в коде: скрипт читает config.json рядом с собой
-или переменные окружения GIGACHAT_CREDENTIALS / GIGACHAT_CLIENT_ID +
-GIGACHAT_CLIENT_SECRET.
-
-Запуск:
-    python gigachat_agent.py
-    python gigachat_agent.py --config C:\\путь\\config.json
+Ключи не в коде: при первом запуске спрашиваются один раз и лежат в базе.
 """
 
 from __future__ import annotations
@@ -21,6 +16,7 @@ import argparse
 import json
 import os
 import queue
+import sqlite3
 import ssl
 import sys
 import threading
@@ -31,7 +27,7 @@ import urllib.request
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 OAUTH_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
 API_BASE = "https://gigachat.devices.sberbank.ru/api/v1"
@@ -64,14 +60,6 @@ class Config:
     oauth_url: str = OAUTH_URL
 
 
-def _read_json(path: Path) -> dict:
-    with path.open("r", encoding="utf-8-sig") as fh:
-        data = json.load(fh)
-    if not isinstance(data, dict):
-        raise AgentError(f"Файл {path} должен содержать JSON-объект.")
-    return data
-
-
 def config_dir() -> Path:
     base = os.environ.get("APPDATA") or str(Path.home())
     return Path(base) / "gigachat-agent"
@@ -81,8 +69,17 @@ def config_path() -> Path:
     return config_dir() / "config.json"
 
 
+def db_path() -> Path:
+    return config_dir() / "history.db"
+
+
+def _b64(text: str) -> str:
+    import base64
+
+    return base64.b64encode(text.encode("utf-8")).decode("ascii")
+
+
 def normalize_credentials(value: str) -> str:
-    """Принимает либо готовый Authorization key, либо пару client_id:client_secret."""
     value = value.strip()
     if not value:
         return ""
@@ -91,8 +88,16 @@ def normalize_credentials(value: str) -> str:
     return value
 
 
+def _read_json(path: Path) -> dict:
+    with path.open("r", encoding="utf-8-sig") as fh:
+        data = json.load(fh)
+    if not isinstance(data, dict):
+        raise AgentError(f"Файл {path} должен содержать JSON-объект.")
+    return data
+
+
 def load_config(explicit_path: Optional[str]) -> Config:
-    """Ищет конфиг: аргумент, папка скрипта, AppData, домашняя папка, переменные окружения."""
+    """Файлы и переменные окружения. База проверяется отдельно, в GUI."""
     cfg = Config()
     candidates = []
     if explicit_path:
@@ -107,8 +112,7 @@ def load_config(explicit_path: Optional[str]) -> Config:
             if "credentials" in data:
                 cfg.credentials = str(data["credentials"]).strip()
             elif data.get("client_id") and data.get("client_secret"):
-                raw = f"{data['client_id']}:{data['client_secret']}"
-                cfg.credentials = _b64(raw)
+                cfg.credentials = _b64(f"{data['client_id']}:{data['client_secret']}")
             cfg.scope = str(data.get("scope") or cfg.scope)
             cfg.model = str(data.get("model") or cfg.model)
             cfg.temperature = float(data.get("temperature", cfg.temperature))
@@ -131,18 +135,10 @@ def load_config(explicit_path: Optional[str]) -> Config:
     if not cfg.credentials:
         raise AgentError(
             "Не найдены ключи GigaChat.\n\n"
-            "Создай рядом со скриптом файл config.json:\n"
-            '{\n  "credentials": "<Authorization key из личного кабинета>",\n'
-            f'  "scope": "{cfg.scope}",\n  "model": "{DEFAULT_MODEL}"\n}}\n\n'
-            "Либо задай переменные окружения GIGACHAT_CLIENT_ID и GIGACHAT_CLIENT_SECRET."
+            "Вставь Authorization key из GigaChat Studio в окне первого запуска — "
+            "он сохранится на этом компьютере."
         )
     return cfg
-
-
-def _b64(text: str) -> str:
-    import base64
-
-    return base64.b64encode(text.encode("utf-8")).decode("ascii")
 
 
 def _ca_candidates() -> List[Path]:
@@ -184,7 +180,7 @@ def make_ssl_context(cfg: Config) -> ssl.SSLContext:
 
 
 class GigaChatClient:
-    """Тонкая обёртка над REST API: токен, обычный и потоковый ответ."""
+    """Тонкая обёртка над REST API: токен, потоковый ответ."""
 
     def __init__(self, cfg: Config) -> None:
         self.cfg = cfg
@@ -219,7 +215,7 @@ class GigaChatClient:
                     "(Kaspersky, ESET, Dr.Web, Avast).\n"
                     "Варианты: добавить корневой сертификат антивируса в ca_bundle, "
                     "отключить проверку HTTPS в антивирусе или выставить "
-                    "\"verify_ssl\": false в config.json."
+                    "проверку сертификата в настройках приложения."
                 ) from exc
             raise AgentError(
                 f"Нет связи с сервером авторизации GigaChat: {reason}\n"
@@ -253,7 +249,6 @@ class GigaChatClient:
         return urllib.request.urlopen(req, context=self.ssl_ctx, timeout=180)
 
     def ask(self, messages: List[Dict[str, str]], on_delta: Callable[[str], None]) -> str:
-        """Стримит ответ. Возвращает полный текст. При недоступной модели падает на базовую."""
         models = [self.cfg.model] + ([FALLBACK_MODEL] if self.cfg.model != FALLBACK_MODEL else [])
         last_error: Optional[Exception] = None
 
@@ -316,20 +311,80 @@ def _read_error(exc: urllib.error.HTTPError) -> str:
         return exc.reason if isinstance(exc.reason, str) else ""
 
 
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS chats(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL DEFAULT 'Новый чат',
+  created REAL NOT NULL,
+  updated REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS messages(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  chat_id INTEGER NOT NULL,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  ts REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_messages_chat ON messages(chat_id, id);
+CREATE TABLE IF NOT EXISTS meta(
+  key TEXT PRIMARY KEY,
+  value TEXT
+);
+"""
+
+
+def open_db() -> sqlite3.Connection:
+    config_dir().mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db_path()), timeout=15)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=FULL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.executescript(SCHEMA)
+    conn.commit()
+    return conn
+
+
+def meta_get(conn: sqlite3.Connection, key: str) -> Optional[str]:
+    row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def meta_set(conn: sqlite3.Connection, key: str, value: str) -> None:
+    conn.execute(
+        "INSERT INTO meta(key, value) VALUES(?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (key, value),
+    )
+    conn.commit()
+
+
 class ChatApp:
-    def __init__(self, root, cfg: Config) -> None:
+    def __init__(self, root, cfg: Optional[Config]) -> None:
         import tkinter as tk
         from tkinter import ttk
+
+        self.tk = tk
+        self.ttk = ttk
+        self.root = root
+        self.db = open_db()
         self.cfg = cfg
-        self.client = GigaChatClient(cfg)
-        self.history: List[Dict[str, str]] = [{"role": "system", "content": cfg.system_prompt}]
-        self.events: "queue.Queue[tuple]" = queue.Queue()
+        self.client: Optional[GigaChatClient] = None
+        self.chat_id: Optional[int] = None
+        self.chat_ids: List[int] = []
         self.busy = False
+        self.events: queue.Queue = queue.Queue()
+        self.draft_id: Optional[int] = None
+        self.current_text = ""
+        self.last_partial = 0.0
 
         root.title(APP_TITLE)
-        root.geometry("760x620")
-        root.minsize(560, 420)
+        root.geometry("1040x660")
+        root.minsize(760, 460)
         root.configure(bg="#1b1020")
+        try:
+            root.tk.call("tk", "scaling", 1.15)
+        except tk.TclError:
+            pass
 
         style = ttk.Style()
         try:
@@ -342,37 +397,56 @@ class ChatApp:
         style.map("TButton", background=[("active", "#ff8ec4")])
         style.configure("TCombobox", fieldbackground="#2a1730", background="#2a1730", foreground="#f3d7ea")
 
-        top = ttk.Frame(root, padding=(10, 8))
+        self._build_ui()
+
+        if self.cfg is None:
+            self.cfg = self._load_saved_config()
+        if self.cfg is None:
+            self._show_key_dialog()
+        else:
+            self._start()
+
+    def _build_ui(self) -> None:
+        tk = self.tk
+
+        top = self.tk.Frame(self.root, bg="#1b1020", padx=10, pady=8)
         top.pack(fill="x")
 
-        ttk.Label(top, text="Модель:").pack(side="left")
-        self.model_var = tk.StringVar(value=cfg.model)
-        self.model_box = ttk.Combobox(top, textvariable=self.model_var, values=MODELS, width=14, state="readonly")
-        self.model_box.pack(side="left", padx=(6, 14))
+        tk.Label(top, text="Модель:", bg="#1b1020", fg="#f3d7ea").pack(side="left")
+        self.model_var = tk.StringVar(value=(self.cfg.model if self.cfg else DEFAULT_MODEL))
+        self.model_box = self.ttk.Combobox(top, textvariable=self.model_var, values=MODELS, width=14, state="readonly")
+        self.model_box.pack(side="left", padx=(6, 16))
+        self.model_box.bind("<<ComboboxSelected>>", self._on_model)
 
-        ttk.Label(top, text="Температура:").pack(side="left")
-        self.temp_var = tk.DoubleVar(value=cfg.temperature)
-        self.temp_scale = tk.Scale(
+        tk.Label(top, text="Температура:", bg="#1b1020", fg="#f3d7ea").pack(side="left")
+        self.temp_var = tk.DoubleVar(value=(self.cfg.temperature if self.cfg else 0.7))
+        tk.Scale(
             top, from_=0.0, to=1.5, resolution=0.1, orient="horizontal",
             variable=self.temp_var, length=130, bg="#1b1020", fg="#f3d7ea",
-            highlightthickness=0, troughcolor="#40234a",
-        )
-        self.temp_scale.pack(side="left", padx=(6, 14))
+            highlightthickness=0, troughcolor="#40234a", command=self._on_temp,
+        ).pack(side="left", padx=(6, 16))
 
-        ttk.Button(top, text="Новый чат", command=self.reset).pack(side="left")
-        ttk.Button(top, text="Сохранить", command=self.save).pack(side="left", padx=6)
+        self.status = tk.Label(top, text="", bg="#1b1020", fg="#9b7c93")
+        self.status.pack(side="right")
+
+        body = tk.Frame(self.root, bg="#1b1020")
+        body.pack(fill="both", expand=True)
+
+        left = tk.Frame(body, bg="#1b1020", padx=10)
+        left.pack(side="left", fill="both", expand=True)
 
         self.chat = tk.Text(
-            root, wrap="word", bg="#241329", fg="#f7e8f2", insertbackground="#ff8ec4",
+            left, wrap="word", bg="#241329", fg="#f7e8f2", insertbackground="#ff8ec4",
             relief="flat", padx=14, pady=12, font=("Segoe UI", 11), spacing1=2, spacing3=6,
         )
-        self.chat.pack(fill="both", expand=True, padx=10, pady=(0, 8))
+        self.chat.pack(fill="both", expand=True)
         self.chat.tag_configure("user", foreground="#ffb3d9", font=("Segoe UI", 11, "bold"))
         self.chat.tag_configure("bot", foreground="#f7e8f2")
         self.chat.tag_configure("meta", foreground="#9b7c93", font=("Segoe UI", 9, "italic"))
+        self.chat.tag_configure("error", foreground="#ff7a90", font=("Segoe UI", 10))
         self.chat.configure(state="disabled")
 
-        bottom = ttk.Frame(root, padding=(10, 0, 10, 10))
+        bottom = tk.Frame(left, bg="#1b1020", pady=8)
         bottom.pack(fill="x")
 
         self.input = tk.Text(
@@ -383,44 +457,206 @@ class ChatApp:
         self.input.bind("<Return>", self._on_enter)
         self.input.bind("<Shift-Return>", lambda e: None)
 
-        self.send_btn = ttk.Button(bottom, text="Отправить", command=self.send)
+        self.send_btn = self.ttk.Button(bottom, text="Отправить", command=self.send)
         self.send_btn.pack(side="left", padx=(8, 0), ipadx=6, ipady=8)
 
-        self.status = ttk.Label(root, text="Готов", padding=(12, 2, 12, 8))
-        self.status.pack(fill="x")
+        side = tk.Frame(body, bg="#20122a", width=250, padx=10, pady=10)
+        side.pack(side="right", fill="y")
+        side.pack_propagate(False)
 
-        self.append("meta", "Ключи берутся из config.json или переменных окружения. В коде их нет.\n")
+        tk.Label(side, text="История чатов", bg="#20122a", fg="#f3d7ea", font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 8))
+
+        self.listbox = tk.Listbox(
+            side, bg="#241329", fg="#e9d6e6", selectbackground="#e2549b", selectforeground="#2a0d1c",
+            relief="flat", highlightthickness=0, font=("Segoe UI", 10), activestyle="none",
+        )
+        self.listbox.pack(fill="both", expand=True)
+        self.listbox.bind("<<ListboxSelect>>", self._on_select)
+
+        side_btns = tk.Frame(side, bg="#20122a", pady=8)
+        side_btns.pack(fill="x")
+        self.tk.Button(side_btns, text="Новый", command=self.new_chat, bg="#e2549b", fg="#2a0d1c", relief="flat").pack(side="left", expand=True, fill="x", padx=(0, 4))
+        self.tk.Button(side_btns, text="Удалить", command=self.delete_chat, bg="#5a2340", fg="#ffd6e9", relief="flat").pack(side="left", expand=True, fill="x")
+
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+
+    def _load_saved_config(self) -> Optional[Config]:
+        cred = meta_get(self.db, "credentials")
+        if not cred:
+            try:
+                cfg = load_config(None)
+            except AgentError:
+                return None
+            meta_set(self.db, "credentials", cfg.credentials)
+            meta_set(self.db, "model", cfg.model)
+            meta_set(self.db, "temperature", str(cfg.temperature))
+            return cfg
+
+        cfg = Config(credentials=cred)
+        cfg.model = meta_get(self.db, "model") or cfg.model
+        try:
+            cfg.temperature = float(meta_get(self.db, "temperature") or cfg.temperature)
+        except ValueError:
+            pass
+        return cfg
+
+    def _show_key_dialog(self) -> None:
+        tk = self.tk
+        win = tk.Toplevel(self.root)
+        win.title("Первый запуск")
+        win.geometry("520x250")
+        win.configure(bg="#1b1020")
+        win.transient(self.root)
+        win.grab_set()
+
+        tk.Label(win, text="Вставь Authorization key из GigaChat Studio", bg="#1b1020", fg="#f3d7ea", font=("Segoe UI", 11, "bold")).pack(pady=(22, 6))
+        tk.Label(
+            win,
+            text="Ключ сохранится в базе на этом компьютере, в сам exe он не попадает.",
+            bg="#1b1020", fg="#b796ab", font=("Segoe UI", 9),
+        ).pack()
+
+        entry = tk.Entry(win, width=58, bg="#2a1730", fg="#f7e8f2", insertbackground="#ff8ec4", relief="flat")
+        entry.pack(pady=16, ipady=7)
+        entry.focus_set()
+
+        err = tk.Label(win, text="", bg="#1b1020", fg="#ff7a90")
+        err.pack()
+
+        def save() -> None:
+            raw = normalize_credentials(entry.get())
+            if not raw:
+                err.configure(text="Поле пустое")
+                return
+            self.cfg = Config(credentials=raw)
+            meta_set(self.db, "credentials", self.cfg.credentials)
+            meta_set(self.db, "model", self.cfg.model)
+            meta_set(self.db, "temperature", str(self.cfg.temperature))
+            win.destroy()
+            self.model_var.set(self.cfg.model)
+            self.temp_var.set(self.cfg.temperature)
+            self._start()
+
+        tk.Button(
+            win, text="Сохранить и начать", command=save,
+            bg="#e2549b", fg="#2a0d1c", relief="flat", padx=20, pady=7,
+            font=("Segoe UI", 10, "bold"),
+        ).pack()
+        win.bind("<Return>", lambda _e: save())
+        win.protocol("WM_DELETE_WINDOW", self.root.destroy)
+
+    def _start(self) -> None:
+        if not self.cfg:
+            return
+        self.model_var.set(self.cfg.model)
+        self.temp_var.set(self.cfg.temperature)
+        self.client = GigaChatClient(self.cfg)
+        self._load_chats()
+        if not self.chat_ids:
+            self.new_chat()
+        else:
+            self.open_chat(self.chat_ids[0])
         self._drain()
 
-    def append(self, tag: str, text: str) -> None:
-        self.chat.configure(state="normal")
-        self.chat.insert("end", text, tag)
-        self.chat.see("end")
-        self.chat.configure(state="disabled")
+    def _on_model(self, _event=None) -> None:
+        if self.cfg:
+            self.cfg.model = self.model_var.get()
+            meta_set(self.db, "model", self.cfg.model)
 
-    def reset(self) -> None:
+    def _on_temp(self, value) -> None:
+        if self.cfg:
+            try:
+                self.cfg.temperature = float(value)
+                meta_set(self.db, "temperature", str(self.cfg.temperature))
+            except (TypeError, ValueError):
+                pass
+
+    def _load_chats(self) -> None:
+        rows = self.db.execute("SELECT id, title FROM chats ORDER BY updated DESC").fetchall()
+        self.chat_ids = [r[0] for r in rows]
+        self.listbox.delete(0, "end")
+        for _, title in rows:
+            self.listbox.insert("end", title)
+
+    def _title_for(self, text: str) -> str:
+        title = " ".join(text.split())
+        return (title[:38] + "…") if len(title) > 38 else (title or "Новый чат")
+
+    def new_chat(self) -> None:
         if self.busy:
             return
-        self.history = [{"role": "system", "content": self.cfg.system_prompt}]
-        self.chat.configure(state="normal")
-        self.chat.delete("1.0", "end")
-        self.chat.configure(state="disabled")
+        now = time.time()
+        cur = self.db.execute("INSERT INTO chats(title, created, updated) VALUES(?, ?, ?)", ("Новый чат", now, now))
+        self.db.commit()
+        self.chat_id = int(cur.lastrowid)
+        self._load_chats()
+        self._select_in_list(self.chat_id)
+        self._render_chat([])
+        self.input.focus_set()
         self.status.configure(text="Новый чат")
 
-    def save(self) -> None:
-        from tkinter import filedialog
-
-        text = self.chat.get("1.0", "end").strip()
-        if not text:
+    def delete_chat(self) -> None:
+        if self.busy or not self.chat_id:
             return
-        path = filedialog.asksaveasfilename(
-            defaultextension=".txt",
-            filetypes=[("Текст", "*.txt"), ("Все файлы", "*.*")],
-            initialfile="gigachat-chat.txt",
-        )
-        if path:
-            Path(path).write_text(text, encoding="utf-8")
-            self.status.configure(text=f"Сохранено: {path}")
+        from tkinter import messagebox
+
+        if not messagebox.askyesno(APP_TITLE, "Удалить этот чат вместе с сообщениями?"):
+            return
+        self.db.execute("DELETE FROM messages WHERE chat_id = ?", (self.chat_id,))
+        self.db.execute("DELETE FROM chats WHERE id = ?", (self.chat_id,))
+        self.db.commit()
+        self.chat_id = None
+        self._load_chats()
+        if self.chat_ids:
+            self.open_chat(self.chat_ids[0])
+        else:
+            self.new_chat()
+
+    def _select_in_list(self, chat_id: int) -> None:
+        if chat_id in self.chat_ids:
+            idx = self.chat_ids.index(chat_id)
+            self.listbox.selection_clear(0, "end")
+            self.listbox.selection_set(idx)
+            self.listbox.see(idx)
+
+    def _on_select(self, _event=None) -> None:
+        if self.busy:
+            return
+        sel = self.listbox.curselection()
+        if not sel:
+            return
+        idx = int(sel[0])
+        if idx < len(self.chat_ids):
+            self.open_chat(self.chat_ids[idx])
+
+    def open_chat(self, chat_id: int) -> None:
+        if self.busy:
+            return
+        self.chat_id = chat_id
+        rows = self.db.execute(
+            "SELECT role, content FROM messages WHERE chat_id = ? ORDER BY id", (chat_id,)
+        ).fetchall()
+        self._render_chat(rows)
+        self._select_in_list(chat_id)
+
+    def _render_chat(self, rows: List[Tuple[str, str]]) -> None:
+        self.chat.configure(state="normal")
+        self.chat.delete("1.0", "end")
+        for role, content in rows:
+            self._append_message(role, content)
+        self.chat.configure(state="disabled")
+        self.chat.see("end")
+
+    def _append_message(self, role: str, content: str) -> None:
+        self.chat.configure(state="normal")
+        if role == "user":
+            self.chat.insert("end", f"\nТы: {content}\n", "user")
+        elif role == "assistant":
+            self.chat.insert("end", f"\nАгент: {content}\n", "bot")
+        else:
+            self.chat.insert("end", content, "meta")
+        self.chat.see("end")
+        self.chat.configure(state="disabled")
 
     def _on_enter(self, event):
         if event.state & 0x0001:
@@ -428,26 +664,60 @@ class ChatApp:
         self.send()
         return "break"
 
+    def _history(self) -> List[Dict[str, str]]:
+        if not self.chat_id or not self.cfg:
+            return []
+        rows = self.db.execute(
+            "SELECT role, content FROM messages WHERE chat_id = ? AND content != '' ORDER BY id",
+            (self.chat_id,),
+        ).fetchall()
+        history = [{"role": "system", "content": self.cfg.system_prompt}]
+        for role, content in rows:
+            if role in ("user", "assistant") and content:
+                history.append({"role": role, "content": content})
+        return history
+
     def send(self) -> None:
-        if self.busy:
+        if self.busy or not self.chat_id or not self.client:
             return
         text = self.input.get("1.0", "end").strip()
         if not text:
             return
+
         self.input.delete("1.0", "end")
-        self.append("user", f"\nТы: {text}\n")
-        self.history.append({"role": "user", "content": text})
+        self._append_message("user", text)
+
+        now = time.time()
+        self.db.execute(
+            "INSERT INTO messages(chat_id, role, content, ts) VALUES(?, ?, ?, ?)",
+            (self.chat_id, "user", text, now),
+        )
+        row = self.db.execute("SELECT title FROM chats WHERE id = ?", (self.chat_id,)).fetchone()
+        if row and row[0] == "Новый чат":
+            self.db.execute("UPDATE chats SET title = ? WHERE id = ?", (self._title_for(text), self.chat_id))
+        self.db.execute("UPDATE chats SET updated = ? WHERE id = ?", (now, self.chat_id))
+        cur = self.db.execute(
+            "INSERT INTO messages(chat_id, role, content, ts) VALUES(?, ?, ?, ?)",
+            (self.chat_id, "assistant", "", now),
+        )
+        self.draft_id = int(cur.lastrowid)
+        self.db.commit()
+
+        self._load_chats()
+        self._select_in_list(self.chat_id)
+
+        self.current_text = ""
+        self.last_partial = 0.0
         self.busy = True
         self.send_btn.configure(state="disabled")
         self.status.configure(text="Думаю…")
+
         self.chat.configure(state="normal")
         self.chat.insert("end", "\nАгент: ", "bot")
         self.chat.configure(state="disabled")
 
-        self.cfg.temperature = float(self.temp_var.get())
-        self.cfg.model = self.model_var.get()
-
-        threading.Thread(target=self._worker, args=(list(self.history),), daemon=True).start()
+        messages = self._history()
+        threading.Thread(target=self._worker, args=(messages,), daemon=True).start()
 
     def _worker(self, messages: List[Dict[str, str]]) -> None:
         try:
@@ -455,7 +725,7 @@ class ChatApp:
             self.events.put(("done", answer))
         except AgentError as exc:
             self.events.put(("error", str(exc)))
-        except Exception as exc:  # noqa: BLE001 — показываем текст любой ошибки
+        except Exception as exc:  # noqa: BLE001
             self.events.put(("error", f"{type(exc).__name__}: {exc}"))
 
     def _drain(self) -> None:
@@ -463,99 +733,68 @@ class ChatApp:
             while True:
                 kind, payload = self.events.get_nowait()
                 if kind == "delta":
+                    self.current_text += payload
                     self.chat.configure(state="normal")
                     self.chat.insert("end", payload, "bot")
                     self.chat.see("end")
                     self.chat.configure(state="disabled")
+                    now = time.time()
+                    if now - self.last_partial > 1.0 and self.draft_id:
+                        self._save_partial()
+                        self.last_partial = now
                 elif kind == "done":
-                    self.chat.configure(state="normal")
-                    self.chat.insert("end", "\n")
-                    self.chat.configure(state="disabled")
-                    self.history.append({"role": "assistant", "content": payload})
-                    self._finish("Готов")
+                    self._finish_answer(payload)
                 elif kind == "error":
-                    self.chat.configure(state="normal")
-                    self.chat.insert("end", f"\n[ошибка] {payload}\n", "meta")
-                    self.chat.see("end")
-                    self.chat.configure(state="disabled")
-                    self._finish("Ошибка")
+                    self._fail_answer(payload)
         except queue.Empty:
             pass
-        self.chat.after(60, self._drain)
+        if self.root.winfo_exists():
+            self.root.after(60, self._drain)
 
-    def _finish(self, status: str) -> None:
+    def _save_partial(self) -> None:
+        if not self.draft_id:
+            return
+        self.db.execute("UPDATE messages SET content = ? WHERE id = ?", (self.current_text, self.draft_id))
+        self.db.commit()
+
+    def _finish_answer(self, answer: str) -> None:
+        if self.draft_id:
+            self.db.execute("UPDATE messages SET content = ? WHERE id = ?", (answer, self.draft_id))
+            self.db.execute("UPDATE chats SET updated = ? WHERE id = ?", (time.time(), self.chat_id))
+            self.db.commit()
+            self.draft_id = None
+        self._end_busy("Готов")
+        self._load_chats()
+        self._select_in_list(self.chat_id)
+
+    def _fail_answer(self, message: str) -> None:
+        if self.draft_id:
+            if self.current_text:
+                self.db.execute("UPDATE messages SET content = ? WHERE id = ?", (self.current_text, self.draft_id))
+            else:
+                self.db.execute("DELETE FROM messages WHERE id = ?", (self.draft_id,))
+            self.db.commit()
+            self.draft_id = None
+        self.chat.configure(state="normal")
+        self.chat.insert("end", f"\n[ошибка] {message}\n", "error")
+        self.chat.see("end")
+        self.chat.configure(state="disabled")
+        self._end_busy("Ошибка")
+
+    def _end_busy(self, status: str) -> None:
         self.busy = False
         self.send_btn.configure(state="normal")
         self.status.configure(text=status)
 
-
-def prompt_for_credentials() -> Optional[Config]:
-    """Окно первого запуска: вставить ключ и сохранить его локально."""
-    try:
-        import tkinter as tk
-        from tkinter import messagebox
-    except Exception:
-        return None
-
-    root = tk.Tk()
-    root.title("GigaChat-агент — первый запуск")
-    root.geometry("520x280")
-    root.configure(bg="#1b1020")
-    root.resizable(False, False)
-
-    tk.Label(
-        root, text="Вставь Authorization key из GigaChat Studio",
-        bg="#1b1020", fg="#f3d7ea", font=("Segoe UI", 11, "bold"),
-    ).pack(pady=(22, 6))
-    tk.Label(
-        root,
-        text="Ключ сохранится только на этом компьютере, в папке пользователя.\n"
-             "В сам exe он не вшит — файл можно передавать кому угодно.",
-        bg="#1b1020", fg="#b796ab", font=("Segoe UI", 9), justify="center",
-    ).pack()
-
-    entry = tk.Entry(root, width=58, bg="#2a1730", fg="#f7e8f2", insertbackground="#ff8ec4", relief="flat")
-    entry.pack(pady=16, ipady=7)
-    entry.focus_set()
-
-    result: Dict[str, Optional[Config]] = {"cfg": None}
-
-    def save() -> None:
-        raw = normalize_credentials(entry.get())
-        if not raw:
-            messagebox.showwarning(APP_TITLE, "Поле пустое: вставь ключ.")
-            return
-        cfg = Config(credentials=raw)
+    def _on_close(self) -> None:
         try:
-            config_dir().mkdir(parents=True, exist_ok=True)
-            config_path().write_text(
-                json.dumps(
-                    {
-                        "credentials": cfg.credentials,
-                        "scope": cfg.scope,
-                        "model": cfg.model,
-                        "temperature": cfg.temperature,
-                        "system_prompt": cfg.system_prompt,
-                    },
-                    ensure_ascii=False,
-                    indent=2,
-                ),
-                encoding="utf-8",
-            )
-        except OSError as exc:
-            messagebox.showerror(APP_TITLE, f"Не удалось сохранить ключ: {exc}")
-            return
-        result["cfg"] = cfg
-        root.destroy()
-
-    tk.Button(
-        root, text="Сохранить и запустить", command=save,
-        bg="#e2549b", fg="#2a0d1c", relief="flat", padx=20, pady=7,
-        activebackground="#ff8ec4", font=("Segoe UI", 10, "bold"),
-    ).pack()
-    root.bind("<Return>", lambda _event: save())
-    root.mainloop()
-    return result["cfg"]
+            if self.draft_id and self.current_text:
+                self._save_partial()
+            self.db.commit()
+            self.db.close()
+        except Exception:
+            pass
+        self.root.destroy()
 
 
 def main() -> int:
@@ -563,29 +802,16 @@ def main() -> int:
     parser.add_argument("--config", help="путь к config.json")
     args = parser.parse_args()
 
+    cfg: Optional[Config] = None
     try:
         cfg = load_config(args.config)
-    except AgentError as exc:
-        cfg = prompt_for_credentials()
-        if not cfg:
-            print(exc, file=sys.stderr)
-            try:
-                import tkinter as tk
-                from tkinter import messagebox
-
-                root = tk.Tk()
-                root.withdraw()
-                messagebox.showerror(APP_TITLE, str(exc))
-                root.destroy()
-            except Exception:
-                pass
-            return 2
+    except AgentError:
+        cfg = None
 
     import tkinter as tk
 
     root = tk.Tk()
-    app = ChatApp(root, cfg)
-    app.append("meta", f"Модель: {cfg.model}. Scope: {cfg.scope}.\n")
+    ChatApp(root, cfg)
     root.mainloop()
     return 0
 
