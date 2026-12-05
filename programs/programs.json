@@ -24,9 +24,9 @@
     "date": "2026-11-22"
   },
   {
-    "title": "player.exe",
+    "title": "Копия Minecraft",
     "url": "https://github.com/werzwer228-hue/neon-demo/releases/download/player-v1/player.exe",
-    "description": "Плеер для Windows. Файл без цифровой подписи — при первом запуске Windows может показать предупреждение SmartScreen, тогда выбери «Подробнее» → «Выполнить в любом случае».",
+    "description": "Копия Minecraft одним exe-файлом: запускается без установки. Файл без цифровой подписи — при первом запуске Windows может показать предупреждение SmartScreen, тогда выбери «Подробнее» → «Выполнить в любом случае».",
     "version": "1.0",
     "size": "445 МБ",
     "date": "2026-12-05"
