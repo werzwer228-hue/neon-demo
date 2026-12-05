@@ -555,6 +555,12 @@
       });
     }, { threshold: 0.12 });
     nodes.forEach(function (n) { io.observe(n); });
+    window.setTimeout(function () {
+      nodes.forEach(function (n) {
+        n.classList.add("in");
+        io.unobserve(n);
+      });
+    }, 900);
   }
 
   function showEmpty() {
