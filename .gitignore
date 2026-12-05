@@ -3,6 +3,8 @@ actions.json
 build/
 build-cli/
 build-keyed/
+build-web/
 dist/
+dist-personal/
 __pycache__/
 *.pyc

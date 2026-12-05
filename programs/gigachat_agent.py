@@ -359,9 +359,9 @@ CREATE TABLE IF NOT EXISTS meta(
 """
 
 
-def open_db() -> sqlite3.Connection:
+def open_db(check_same_thread: bool = True) -> sqlite3.Connection:
     config_dir().mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(db_path()), timeout=15)
+    conn = sqlite3.connect(str(db_path()), timeout=15, check_same_thread=check_same_thread)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=FULL")
     conn.execute("PRAGMA foreign_keys=ON")
@@ -858,24 +858,26 @@ class ChatApp:
         desc = simpledialog.askstring(APP_TITLE, prompts.get(kind, "Описание"), parent=self.root)
         if not desc:
             return
+        from gigachat_tools import folder
+        target_dir = folder(self.db, kind)
         self.busy = True
         self.send_btn.configure(state="disabled")
         self.status.configure(text="работаю…")
-        threading.Thread(target=self._tool_worker, args=(kind, desc), daemon=True).start()
+        threading.Thread(target=self._tool_worker, args=(kind, desc, target_dir), daemon=True).start()
 
-    def _tool_worker(self, kind: str, desc: str) -> None:
+    def _tool_worker(self, kind: str, desc: str, target_dir) -> None:
         try:
-            from gigachat_tools import ask_code, ask_slides, ask_table, folder, generate_image
+            from gigachat_tools import ask_code, ask_slides, ask_table, generate_image
 
             if kind == "table":
-                path = ask_table(self.client, desc, folder(self.db, "tables"))
+                path = ask_table(self.client, desc, target_dir)
             elif kind == "slides":
-                path = ask_slides(self.client, desc, folder(self.db, "slides"))
+                path = ask_slides(self.client, desc, target_dir)
             elif kind == "code":
-                target = folder(self.db, "code") / (time.strftime("%Y%m%d-%H%M%S") + ".py")
+                target = target_dir / (time.strftime("%Y%m%d-%H%M%S") + ".py")
                 path = ask_code(self.client, desc, target)
             else:
-                path = generate_image(self.client, desc, folder(self.db, "images"))
+                path = generate_image(self.client, desc, target_dir)
             self.events.put(("tool_done", str(path)))
         except Exception as exc:  # noqa: BLE001
             self.events.put(("tool_error", f"{type(exc).__name__}: {exc}"))
