@@ -2,6 +2,7 @@
 actions.json
 build/
 build-cli/
+build-keyed/
 dist/
 __pycache__/
 *.pyc
