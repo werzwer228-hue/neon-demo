@@ -145,18 +145,42 @@ def _b64(text: str) -> str:
     return base64.b64encode(text.encode("utf-8")).decode("ascii")
 
 
+def _ca_candidates() -> List[Path]:
+    names = ("russian_trusted_root_ca.pem", "russian_trusted_sub_ca.pem")
+    roots = [
+        Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)),
+        Path(__file__).resolve().parent,
+        Path(sys.executable).resolve().parent,
+    ]
+    found: List[Path] = []
+    for root in roots:
+        for name in names:
+            path = root / name
+            if path.is_file() and path not in found:
+                found.append(path)
+    return found
+
+
 def make_ssl_context(cfg: Config) -> ssl.SSLContext:
     if not cfg.verify_ssl:
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
         return ctx
+
+    ctx = ssl.create_default_context()
     if cfg.ca_bundle:
         path = Path(cfg.ca_bundle).expanduser()
         if not path.is_file():
             raise AgentError(f"Файл сертификата не найден: {path}")
-        return ssl.create_default_context(cafile=str(path))
-    return ssl.create_default_context()
+        ctx.load_verify_locations(cafile=str(path))
+
+    for path in _ca_candidates():
+        try:
+            ctx.load_verify_locations(cafile=str(path))
+        except (ssl.SSLError, OSError):
+            pass
+    return ctx
 
 
 class GigaChatClient:
@@ -186,10 +210,20 @@ class GigaChatClient:
                 "Проверь Authorization key и scope: для физлиц это GIGACHAT_API_PERS."
             ) from exc
         except urllib.error.URLError as exc:
+            reason = str(exc.reason)
+            if "CERTIFICATE_VERIFY_FAILED" in reason:
+                raise AgentError(
+                    "Не удалось проверить сертификат сервера GigaChat.\n"
+                    "Корневые сертификаты Минцифры уже встроены в приложение, "
+                    "поэтому чаще всего мешает антивирус с проверкой HTTPS "
+                    "(Kaspersky, ESET, Dr.Web, Avast).\n"
+                    "Варианты: добавить корневой сертификат антивируса в ca_bundle, "
+                    "отключить проверку HTTPS в антивирусе или выставить "
+                    "\"verify_ssl\": false в config.json."
+                ) from exc
             raise AgentError(
-                f"Нет связи с сервером авторизации GigaChat: {exc.reason}\n"
-                "Если сеть рабочая, укажи ca_bundle с корневым сертификатом "
-                "Минцифры России (russian_trusted_root_ca.pem)."
+                f"Нет связи с сервером авторизации GigaChat: {reason}\n"
+                "Проверь интернет, VPN и файрвол."
             ) from exc
         token = payload.get("access_token")
         if not token:

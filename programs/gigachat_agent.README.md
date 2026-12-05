@@ -1,4 +1,4 @@
-# GigaChat-агент
+﻿# GigaChat-агент
 
 Десктопный чат-агент для GigaChat: потоковые ответы, выбор модели, сохранение переписки.
 Собирается в один `gigachat-agent.exe` — Python на компьютере не нужен.
@@ -39,13 +39,13 @@ python gigachat_agent.py
 
 ## Сертификат Минцифры
 
-Если TLS не проходит (`CERTIFICATE_VERIFY_FAILED`), скачай `russian_trusted_root_ca.pem` с сайта Минцифры и добавь в конфиг:
+Корневые сертификаты Минцифры России уже встроены в exe: файлы `russian_trusted_root_ca.pem`
+и `russian_trusted_sub_ca.pem` лежат внутри сборки и подхватываются автоматически.
 
-```json
-{ "ca_bundle": "C:\\certs\\russian_trusted_root_ca.pem" }
-```
-
-Крайний вариант — `"verify_ssl": false`, но это отключает проверку сертификата.
+Если TLS всё равно падает с `CERTIFICATE_VERIFY_FAILED`, почти наверняка мешает антивирус
+с проверкой HTTPS (Kaspersky, ESET, Dr.Web, Avast): он подменяет сертификат своим.
+Тогда либо добавь корневой сертификат антивируса через `ca_bundle`, либо отключи
+проверку HTTPS в антивирусе, либо поставь `"verify_ssl": false` в `config.json`.
 
 ## Безопасность
 
