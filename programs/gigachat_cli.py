@@ -12,6 +12,7 @@ GigaChat-агент для cmd: чат, история и всё в одном �
 
 from __future__ import annotations
 
+import base64
 import ctypes
 import os
 import sqlite3
@@ -93,11 +94,28 @@ def paint(text: str, color: str, ansi: bool) -> str:
     return C.get(color, "") + text + C["reset"]
 
 
+def check_key(raw: str) -> Optional[str]:
+    """Проверяет, что вставили именно Authorization key, а не случайный текст."""
+    cred = normalize_credentials(raw)
+    try:
+        decoded = base64.b64decode(cred, validate=True).decode("utf-8")
+    except Exception:
+        return None
+    if ":" not in decoded:
+        return None
+    return cred
+
+
 def load_client_config(conn: sqlite3.Connection, ansi: bool) -> Optional[Config]:
-    if BUILTIN_CREDENTIALS:
+    override = meta_get(conn, "key_override") == "1"
+    db_cred = meta_get(conn, "credentials")
+
+    if override and db_cred:
+        cfg = Config(credentials=db_cred)
+    elif BUILTIN_CREDENTIALS:
         cfg = Config(credentials=BUILTIN_CREDENTIALS)
     else:
-        cred = meta_get(conn, "credentials")
+        cred = db_cred
         if cred:
             cfg = Config(credentials=cred)
         else:
@@ -135,6 +153,7 @@ class Cli:
         self.client = GigaChatClient(cfg)
         self.chat_id: Optional[int] = None
         self.order: List[int] = []
+        self.hint_shown = False
 
     def say(self, text: str, color: str = "reset") -> None:
         print(paint(text, color, self.ansi))
@@ -294,6 +313,13 @@ class Cli:
             self.conn.commit()
             print()
             self.say(f"[ошибка] {exc}", "red")
+            text = str(exc)
+            if ("HTTP 400" in text or "HTTP 401" in text) and not self.hint_shown:
+                self.hint_shown = True
+                self.say(
+                    "Ключ не принят сервером. Введи свой: /key — это Authorization key из GigaChat Studio.",
+                    "dim",
+                )
         except KeyboardInterrupt:
             print()
             self.say("[прервано]", "dim")
@@ -366,13 +392,22 @@ class Cli:
                 self.say(f"не сохранилось: {exc}", "red")
             return True
         if cmd == "key":
-            print("Вставь новый Authorization key (Enter — отмена):")
+            print("Вставь новый Authorization key из GigaChat Studio (Enter — отмена):")
             raw = input("> ").strip()
             if raw:
-                self.cfg.credentials = normalize_credentials(raw)
-                meta_set(self.conn, "credentials", self.cfg.credentials)
+                cred = check_key(raw)
+                if not cred:
+                    self.say(
+                        "это не ключ: нужен Authorization key (длинная base64-строка, обычно кончается на =), "
+                        "а не текст. В кабинете GigaChat Studio он называется Authorization key.",
+                        "red",
+                    )
+                    return True
+                self.cfg.credentials = cred
+                meta_set(self.conn, "credentials", cred)
+                meta_set(self.conn, "key_override", "1")
                 self.client = GigaChatClient(self.cfg)
-                self.say("ключ обновлён", "green")
+                self.say("ключ обновлён и сохранён", "green")
             return True
 
         self.say("неизвестная команда, /help", "red")
