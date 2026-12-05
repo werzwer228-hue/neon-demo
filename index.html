@@ -77,6 +77,7 @@
   .cursor.ring.hot{width:54px;height:54px;margin:-27px 0 0 -27px;background:rgba(255,255,255,.16)}
   .cursor.ring.press{background:rgba(255,255,255,.34)}
   body.cursor-on .cursor{opacity:1}
+  body.cursor-custom, body.cursor-custom *{cursor:none}
   @media (hover:none), (pointer:coarse){ .cursor{display:none} }
   @media (prefers-reduced-motion:reduce){ .cursor{display:none} }
 
@@ -592,8 +593,20 @@
         gx = rx = tx;
         gy = ry = ty;
         document.body.classList.add("cursor-on");
+        document.body.classList.add("cursor-custom");
       }
     }, { passive: true });
+
+    document.addEventListener("mouseleave", function () {
+      document.body.classList.remove("cursor-on");
+      document.body.classList.remove("cursor-custom");
+    });
+    document.addEventListener("mouseenter", function () {
+      if (moved) {
+        document.body.classList.add("cursor-on");
+        document.body.classList.add("cursor-custom");
+      }
+    });
 
     window.addEventListener("pointerdown", function () {
       ringEl.classList.add("press");
