@@ -39,6 +39,8 @@ except ImportError:
     print("Не установлен pywebview: pip install pywebview")
     raise SystemExit(2)
 
+ACTION_RE = r"^\s*(установи|поставь|запусти|выполни|проверь|обнови|скачай|удали|перенеси|скопируй|создай)"
+
 PATTERNS = [
     ("table", r"таблиц|таблич|xlsx|эксел|сводк"),
     ("slides", r"презентац|слайд|pptx"),
@@ -60,10 +62,17 @@ PLAN_PROMPT = (
 )
 
 ACT_PROMPT = (
-    "Ты исполнитель одного шага задачи. Верни ТОЛЬКО JSON с одним действием: "
-    '{"action":"shell","arg":"команда cmd"} или '
-    '{"action":"write","path":"C:\\путь","text":"содержимое"} или '
-    '{"action":"chat","text":"ответ"}. Без markdown и пояснений.'
+    "Ты исполнитель. Верни ТОЛЬКО JSON с одним действием, которое решает задачу: "
+    '{"action":"shell","arg":"команда для cmd"}; '
+    '{"action":"write","path":"C:\\путь","text":"содержимое"}; '
+    '{"action":"read","path":"C:\\путь"}; '
+    '{"action":"copy","src":"...","dst":"..."}; '
+    '{"action":"move","src":"...","dst":"..."}; '
+    '{"action":"delete","path":"..."}; '
+    '{"action":"mkdir","path":"..."}; '
+    '{"action":"install","path":"C:\\setup.exe"}; '
+    '{"action":"chat","text":"ответ"}. '
+    "Без markdown и пояснений."
 )
 
 MODELS = ["GigaChat-2-Max", "GigaChat-Max", "GigaChat-2-Pro", "GigaChat-Pro", "GigaChat-Plus", "GigaChat-2", "GigaChat"]
@@ -169,6 +178,10 @@ class Api:
             self.current = rows[0][0]
         else:
             self.current = self._create_chat()
+
+        for key, value in (("files_enabled", "1"), ("shell_enabled", "1"), ("files_confirm", "0")):
+            if meta_get(self.conn, key) is None:
+                meta_set(self.conn, key, value)
 
     def _create_chat(self) -> int:
         now = time.time()
@@ -330,6 +343,11 @@ class Api:
 
         self.busy = True
         low = text.lower()
+
+        if meta_get(self.conn, "shell_enabled") == "1" and re.match(ACTION_RE, text, re.IGNORECASE):
+            threading.Thread(target=self._run_act, args=(text, draft_id), daemon=True).start()
+            return {"ok": True}
+
         is_local = (
             files_tool.is_file_request(text)
             or files_tool.is_shell_request(text)
@@ -353,6 +371,46 @@ class Api:
             ).start()
         return {"ok": True}
 
+
+    def _run_act(self, text: str, draft_id: int) -> None:
+        conn = open_db()
+        try:
+            raw = self.client.complete(
+                [
+                    {"role": "system", "content": ACT_PROMPT},
+                    {"role": "user", "content": text},
+                ]
+            )
+            try:
+                action = parse_json_block(raw)
+            except Exception:
+                action = {"action": "chat", "text": raw}
+
+            kind = str(action.get("action") or "chat")
+            if kind == "shell":
+                reply = files_tool.run_shell(str(action.get("arg") or ""))
+            elif kind == "write":
+                reply = files_tool.write_file(str(action.get("path") or ""), str(action.get("text") or ""))
+            elif kind == "read":
+                reply = files_tool.read_file(str(action.get("path") or ""))
+            elif kind == "copy":
+                reply = files_tool.copy_item(str(action.get("src") or ""), str(action.get("dst") or ""))
+            elif kind == "move":
+                reply = files_tool.move_item(str(action.get("src") or ""), str(action.get("dst") or ""))
+            elif kind == "delete":
+                reply = files_tool.delete_item(str(action.get("path") or ""))
+            elif kind == "mkdir":
+                reply = files_tool.make_dir(str(action.get("path") or ""))
+            elif kind == "install":
+                reply = files_tool.install(str(action.get("path") or ""))
+            else:
+                reply = str(action.get("text") or raw)
+
+            self._finish_local(conn, draft_id, reply)
+        except Exception as exc:  # noqa: BLE001
+            self.events.put(("error", f"{type(exc).__name__}: {exc}"))
+        finally:
+            conn.close()
 
     def _finish_local(self, conn, draft_id: int, reply: str) -> None:
         conn.execute("UPDATE messages SET content = ? WHERE id = ?", (reply, draft_id))
