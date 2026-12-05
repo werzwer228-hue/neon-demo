@@ -320,6 +320,11 @@ def _local_art(prompt: str, target: Path, width: int, height: int) -> Path:
 
 
 def generate_image(client: GigaChatClient, prompt: str, target_dir: Path, width: int = 1024, height: int = 1024) -> Path:
+    try:
+        return smart_image(client, prompt, target_dir, width, height)
+    except Exception:
+        pass
+
     target = target_dir / f"{_stamp()}-image.jpg"
     poll_error = ""
     try:
@@ -446,3 +451,114 @@ def ask_code(client: GigaChatClient, description: str, target: Path, max_parts: 
     if written == 0:
         raise AgentError("Модель не вернула код.")
     return target
+
+SCENE_PROMPT = (
+    "Ты художник. Опиши картинку по запросу в JSON без markdown: "
+    '{"palette": ["#rrggbb", "#rrggbb"], "elements": ['
+    '{"type": "sun|mountain|wave|circle|tree|rain", "x": 0.5, "y": 0.3, "size": 0.4, '
+    '"color": "#rrggbb", "alpha": 0.8}]}. '
+    "4-8 элементов, координаты и размер от 0 до 1, без текста на картинке."
+)
+
+
+def _render_scene(scene: dict, target: Path, width: int, height: int) -> Path:
+    import math
+
+    from PIL import Image, ImageDraw, ImageFilter
+
+    palette = scene.get("palette") or ["#ffd6e9", "#7a1b49"]
+    colors = []
+    for item in palette[:4]:
+        try:
+            value = str(item).lstrip("#")
+            colors.append(tuple(int(value[i:i + 2], 16) for i in (0, 2, 4)))
+        except (ValueError, IndexError):
+            continue
+    if not colors:
+        colors = [(255, 214, 233), (122, 27, 73)]
+
+    img = Image.new("RGB", (width, height))
+    px = img.load()
+    top = colors[0]
+    bottom = colors[-1]
+    for y in range(height):
+        t = y / max(1, height - 1)
+        px_row = tuple(int(top[i] * (1 - t) + bottom[i] * t) for i in range(3))
+        for x in range(width):
+            px[x, y] = px_row
+
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    def rgb(hex_value, alpha=255):
+        try:
+            value = str(hex_value).lstrip("#")
+            r, g, b = (int(value[i:i + 2], 16) for i in (0, 2, 4))
+            return (r, g, b, alpha)
+        except (ValueError, IndexError):
+            return (255, 255, 255, alpha)
+
+    for el in (scene.get("elements") or [])[:10]:
+        if not isinstance(el, dict):
+            continue
+        kind = str(el.get("type") or "circle")
+        x = float(el.get("x", 0.5)) * width
+        y = float(el.get("y", 0.5)) * height
+        size = float(el.get("size", 0.3)) * min(width, height)
+        alpha = int(float(el.get("alpha", 0.8)) * 255)
+        color = rgb(el.get("color") or "#ffffff", alpha)
+
+        if kind == "sun":
+            draw.ellipse([x - size, y - size, x + size, y + size], fill=color)
+            glow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+            ImageDraw.Draw(glow).ellipse(
+                [x - size * 1.8, y - size * 1.8, x + size * 1.8, y + size * 1.8],
+                fill=(color[0], color[1], color[2], 40),
+            )
+            img = Image.alpha_composite(img.convert("RGBA"), glow.filter(ImageFilter.GaussianBlur(30))).convert("RGB")
+            draw = ImageDraw.Draw(img, "RGBA")
+        elif kind == "mountain":
+            draw.polygon(
+                [(x - size, y + size * 0.7), (x, y - size * 0.8), (x + size, y + size * 0.7)],
+                fill=color,
+            )
+        elif kind == "wave":
+            points = []
+            for step in range(0, width, 12):
+                points.append((step, y + math.sin(step / 60 + x / 100) * size * 0.3))
+            points += [(width, height), (0, height)]
+            draw.polygon(points, fill=color)
+        elif kind == "tree":
+            draw.rectangle([x - size * 0.08, y, x + size * 0.08, y + size * 0.5], fill=rgb("#4a2a1a", alpha))
+            draw.polygon(
+                [(x - size * 0.5, y), (x, y - size * 1.1), (x + size * 0.5, y)],
+                fill=color,
+            )
+        elif kind == "rain":
+            for step in range(12):
+                rx = x + (step - 6) * size * 0.25
+                draw.line([(rx, y), (rx - size * 0.1, y + size * 0.5)], fill=color, width=2)
+        else:
+            draw.ellipse([x - size, y - size, x + size, y + size], fill=color)
+
+    img = img.filter(ImageFilter.GaussianBlur(radius=max(1, width // 220)))
+    noise = Image.effect_noise((width, height), 18).convert("RGB")
+    img = Image.blend(img, noise, 0.04)
+    img.save(target, "JPEG", quality=90)
+    return target
+
+
+def smart_image(client: GigaChatClient, prompt: str, target_dir: Path, width: int = 1024, height: int = 1024) -> Path:
+    """Модель придумывает сцену, локальный рендер рисует картинку."""
+    target = target_dir / f"{_stamp()}-image.jpg"
+    try:
+        raw = client.complete(
+            [
+                {"role": "system", "content": SCENE_PROMPT},
+                {"role": "user", "content": prompt},
+            ]
+        )
+        scene = parse_json_block(raw)
+        return _render_scene(scene, target, width, height)
+    except Exception:
+        return _local_art(prompt, target, width, height)
+
