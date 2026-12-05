@@ -3,14 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Поле — интерактивная страница-демо</title>
-<meta name="description" content="Демонстрационная страница с живым силовым полем на canvas: частицы реагируют на курсор, клик и переключатели режимов.">
+<title>Программы — витрина</title>
+<meta name="description" content="Витрина моих программ: сборки, утилиты, эксперименты. Ссылки на Steam и Discord для связи.">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='7' fill='%2322d3ee'/%3E%3C/svg%3E">
 <style>
   :root{
     --ink:#05060a;
-    --ink-2:#0a0d16;
     --text:#e8eef8;
     --muted:#8b95ab;
     --cyan:#22d3ee;
@@ -29,38 +28,21 @@
     overflow-x:hidden;
   }
   #field{
-    position:fixed;
-    inset:0;
-    width:100%;
-    height:100%;
-    display:block;
-    z-index:0;
-    touch-action:pan-y;
+    position:fixed;inset:0;width:100%;height:100%;
+    display:block;z-index:0;touch-action:pan-y;
   }
   .veil{
-    position:fixed;
-    inset:0;
-    z-index:1;
-    pointer-events:none;
+    position:fixed;inset:0;z-index:1;pointer-events:none;
     background:
       radial-gradient(60vw 60vw at 78% 8%, rgba(168,85,247,.16), transparent 62%),
       radial-gradient(55vw 55vw at 12% 82%, rgba(34,211,238,.13), transparent 65%),
       linear-gradient(180deg, rgba(5,6,10,.15) 0%, rgba(5,6,10,.72) 62%, var(--ink) 100%);
   }
-  .wrap{
-    position:relative;
-    z-index:2;
-    max-width:1120px;
-    margin:0 auto;
-    padding:0 24px;
-  }
+  .wrap{position:relative;z-index:2;max-width:1120px;margin:0 auto;padding:0 24px}
+
   header.top{
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    padding:26px 0;
-    font-size:13px;
-    letter-spacing:.02em;
+    display:flex;align-items:center;justify-content:space-between;
+    gap:16px;padding:26px 0;font-size:13px;
   }
   .brand{display:flex;align-items:center;gap:10px;font-weight:600}
   .dot{
@@ -69,198 +51,145 @@
     box-shadow:0 0 14px rgba(34,211,238,.8);
   }
   .brand small{color:var(--muted);font-weight:400}
-  .top a{color:var(--muted);text-decoration:none;border-bottom:1px solid transparent;transition:color .2s,border-color .2s}
-  .top a:hover,.top a:focus-visible{color:var(--text);border-color:rgba(255,255,255,.35)}
+  .topnav{display:flex;gap:18px}
+  .topnav a{color:var(--muted);text-decoration:none;border-bottom:1px solid transparent;transition:color .2s,border-color .2s}
+  .topnav a:hover,.topnav a:focus-visible{color:var(--text);border-color:rgba(255,255,255,.35)}
 
-  .hero{
-    min-height:calc(100svh - 92px);
-    display:flex;
-    flex-direction:column;
-    justify-content:center;
-    padding:40px 0 72px;
-  }
+  .hero{min-height:calc(100svh - 92px);display:flex;flex-direction:column;justify-content:center;padding:40px 0 72px}
   .eyebrow{
-    display:inline-flex;
-    align-items:center;
-    gap:9px;
-    font-size:12px;
-    letter-spacing:.16em;
-    text-transform:uppercase;
-    color:var(--muted);
-    border:1px solid var(--line);
-    border-radius:999px;
-    padding:7px 14px 7px 11px;
-    width:max-content;
-    max-width:100%;
-    background:rgba(255,255,255,.03);
+    display:inline-flex;align-items:center;gap:9px;
+    font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);
+    border:1px solid var(--line);border-radius:999px;padding:7px 14px 7px 11px;
+    width:max-content;max-width:100%;background:rgba(255,255,255,.03);
   }
   .eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--cyan);display:block;animation:pulse 2.4s ease-in-out infinite}
   @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.75)}}
 
   h1{
-    --mx:0px;
-    --my:0px;
-    font-size:clamp(2.6rem,7.4vw,5.3rem);
-    line-height:.98;
-    letter-spacing:-.035em;
-    font-weight:650;
-    margin:26px 0 0;
-    max-width:15ch;
+    --mx:0px;--my:0px;
+    font-size:clamp(2.5rem,7.2vw,5.1rem);
+    line-height:.98;letter-spacing:-.035em;font-weight:650;
+    margin:26px 0 0;max-width:16ch;
     transform:translate3d(var(--mx),var(--my),0);
     transition:transform .35s cubic-bezier(.2,.8,.2,1);
   }
   h1 .grad{
     background:linear-gradient(100deg,var(--cyan) 6%,#7dd3fc 34%,var(--violet) 92%);
-    -webkit-background-clip:text;
-    background-clip:text;
-    color:transparent;
+    -webkit-background-clip:text;background-clip:text;color:transparent;
   }
-  .lede{
-    margin:24px 0 0;
-    max-width:52ch;
-    font-size:clamp(1rem,1.35vw,1.15rem);
-    line-height:1.62;
-    color:#b7c0d2;
-  }
+  .lede{margin:24px 0 0;max-width:54ch;font-size:clamp(1rem,1.35vw,1.15rem);line-height:1.62;color:#b7c0d2}
   .lede b{color:var(--text);font-weight:600}
-
   .actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:34px}
+
   .btn{
-    appearance:none;
-    border:1px solid var(--line);
-    background:rgba(255,255,255,.04);
-    color:var(--text);
-    font:inherit;
-    font-size:14px;
-    font-weight:550;
-    padding:13px 20px;
-    border-radius:12px;
-    text-decoration:none;
-    display:inline-flex;
-    align-items:center;
-    gap:9px;
-    cursor:pointer;
+    appearance:none;border:1px solid var(--line);background:rgba(255,255,255,.04);
+    color:var(--text);font:inherit;font-size:14px;font-weight:550;
+    padding:13px 20px;border-radius:12px;text-decoration:none;
+    display:inline-flex;align-items:center;gap:9px;cursor:pointer;
     transition:transform .18s ease,background .18s ease,border-color .18s ease;
   }
   .btn:hover{transform:translateY(-2px);background:rgba(255,255,255,.075);border-color:rgba(255,255,255,.2)}
   .btn:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
   .btn.primary{
     background:linear-gradient(135deg,rgba(34,211,238,.92),rgba(168,85,247,.92));
-    border-color:transparent;
-    color:#04060b;
-    font-weight:650;
+    border-color:transparent;color:#04060b;font-weight:650;
   }
   .btn.primary:hover{filter:brightness(1.07)}
   .btn svg{width:15px;height:15px;fill:currentColor}
 
   .panel{
-    margin-top:52px;
-    border:1px solid var(--line);
-    border-radius:18px;
-    background:var(--panel);
-    backdrop-filter:blur(14px);
-    -webkit-backdrop-filter:blur(14px);
-    padding:18px 20px;
-    display:flex;
-    flex-wrap:wrap;
-    align-items:center;
-    gap:14px 22px;
+    margin-top:52px;border:1px solid var(--line);border-radius:18px;
+    background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    padding:18px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px;
     box-shadow:0 24px 60px -30px rgba(0,0,0,.9);
   }
   .panel .label{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
   .modes{display:flex;flex-wrap:wrap;gap:8px}
   .mode{
-    appearance:none;font:inherit;font-size:13.5px;
-    padding:9px 15px;border-radius:10px;cursor:pointer;
-    border:1px solid var(--line);
-    background:rgba(255,255,255,.03);
-    color:#c3cbd9;
+    appearance:none;font:inherit;font-size:13.5px;padding:9px 15px;border-radius:10px;
+    cursor:pointer;border:1px solid var(--line);background:rgba(255,255,255,.03);color:#c3cbd9;
     transition:background .18s,color .18s,border-color .18s;
   }
   .mode:hover{background:rgba(255,255,255,.07);color:var(--text)}
   .mode:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-  .mode[aria-pressed="true"]{
-    color:#04060b;
-    background:linear-gradient(135deg,var(--cyan),#7dd3fc);
-    border-color:transparent;
-    font-weight:650;
-  }
+  .mode[aria-pressed="true"]{color:#04060b;background:linear-gradient(135deg,var(--cyan),#7dd3fc);border-color:transparent;font-weight:650}
   .readout{margin-left:auto;display:flex;align-items:center;gap:16px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
   .readout b{color:var(--text);font-weight:600}
   .bars{display:flex;align-items:flex-end;gap:2px;height:16px}
   .bars span{width:3px;background:linear-gradient(180deg,var(--cyan),rgba(34,211,238,.25));border-radius:1px;transition:height .12s linear}
 
-  section{position:relative;z-index:2;padding:88px 0}
+  section{position:relative;z-index:2;padding:84px 0}
   .rule{height:1px;background:linear-gradient(90deg,transparent,var(--line),transparent)}
-  h2{
-    font-size:clamp(1.55rem,3vw,2.15rem);
-    letter-spacing:-.02em;
-    margin:0 0 14px;
-    font-weight:620;
-    max-width:22ch;
-  }
-  .sub{color:var(--muted);max-width:56ch;line-height:1.65;margin:0 0 44px}
+  h2{font-size:clamp(1.55rem,3vw,2.15rem);letter-spacing:-.02em;margin:0 0 14px;font-weight:620;max-width:22ch}
+  .sub{color:var(--muted);max-width:56ch;line-height:1.65;margin:0 0 40px}
 
-  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px}
-  .card{
-    border:1px solid var(--line);
-    border-radius:16px;
-    padding:24px 22px 26px;
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px}
+  .prog{
+    display:flex;flex-direction:column;gap:10px;
+    border:1px solid var(--line);border-radius:16px;padding:22px;
+    background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.012));
+    text-decoration:none;color:inherit;
+    transition:border-color .2s,transform .2s,background .2s;
+    opacity:0;transform:translateY(14px);
+  }
+  .prog.in{opacity:1;transform:none;transition:opacity .55s ease,transform .55s cubic-bezier(.2,.8,.2,1),border-color .2s}
+  .prog:hover{border-color:rgba(34,211,238,.4);background:linear-gradient(180deg,rgba(34,211,238,.07),rgba(255,255,255,.012))}
+  .prog:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+  .prog h3{margin:0;font-size:1.05rem;font-weight:600;letter-spacing:-.01em}
+  .prog p{margin:0;color:var(--muted);font-size:14.3px;line-height:1.6}
+  .prog .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:8px}
+  .chip{
+    font-size:11.5px;letter-spacing:.05em;color:#9fe8f5;
+    border:1px solid rgba(34,211,238,.25);background:rgba(34,211,238,.08);
+    padding:3px 9px;border-radius:999px;
+  }
+  .empty{
+    border:1px dashed rgba(255,255,255,.16);border-radius:16px;
+    padding:44px 26px;text-align:center;color:var(--muted);
+    background:rgba(255,255,255,.015);
+  }
+  .empty strong{display:block;color:var(--text);font-weight:600;font-size:1.02rem;margin-bottom:8px}
+  .empty span{font-size:14px;line-height:1.6}
+
+  .contacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}
+  .contact{
+    border:1px solid var(--line);border-radius:16px;padding:24px;
     background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));
-    opacity:0;
-    transform:translateY(16px);
-    transition:opacity .6s ease,transform .6s cubic-bezier(.2,.8,.2,1),border-color .2s;
   }
-  .card.in{opacity:1;transform:none}
-  .card:hover{border-color:rgba(34,211,238,.35)}
-  .card .n{font-size:12px;color:var(--cyan);letter-spacing:.12em;font-variant-numeric:tabular-nums}
-  .card h3{margin:12px 0 8px;font-size:1.06rem;font-weight:600;letter-spacing:-.01em}
-  .card p{margin:0;color:var(--muted);line-height:1.6;font-size:14.5px}
-  .card code{
-    font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
-    font-size:12.5px;background:rgba(34,211,238,.1);
-    border:1px solid rgba(34,211,238,.18);
-    color:#a5f3fc;padding:1px 6px;border-radius:5px;
+  .contact .kind{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  .contact .value{
+    display:block;margin:12px 0 18px;font-size:1.22rem;letter-spacing:-.01em;
+    color:var(--text);text-decoration:none;word-break:break-word;
   }
-
-  .stack{display:grid;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:16px;overflow:hidden}
-  .row{
-    display:grid;
-    grid-template-columns:160px 1fr;
-    gap:18px;
-    padding:20px 22px;
-    background:rgba(8,11,18,.72);
-    font-size:14.5px;
+  .contact a.value{border-bottom:1px solid rgba(34,211,238,.4);width:max-content;max-width:100%}
+  .contact a.value:hover{color:#a5f3fc}
+  .contact .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .small{
+    appearance:none;border:1px solid var(--line);background:rgba(255,255,255,.05);
+    color:var(--text);font:inherit;font-size:13px;padding:8px 14px;border-radius:9px;cursor:pointer;
+    transition:background .18s,border-color .18s;
   }
-  .row dt{color:var(--muted);font-size:13px;letter-spacing:.04em}
-  .row dd{margin:0;line-height:1.6}
+  .small:hover{background:rgba(255,255,255,.1)}
+  .small:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+  .status{font-size:12.5px;color:var(--cyan);min-height:1em}
 
   footer{
-    position:relative;z-index:2;
-    border-top:1px solid var(--line);
-    padding:34px 0 56px;
-    color:var(--muted);
-    font-size:13px;
-    display:flex;
-    flex-wrap:wrap;
-    gap:10px 26px;
-    justify-content:space-between;
-    align-items:center;
+    position:relative;z-index:2;border-top:1px solid var(--line);
+    padding:34px 0 56px;color:var(--muted);font-size:13px;
+    display:flex;flex-wrap:wrap;gap:10px 26px;justify-content:space-between;align-items:center;
   }
-  footer a{color:#b9c2d4;text-decoration:none;border-bottom:1px solid rgba(255,255,255,.18)}
-  footer a:hover{color:var(--text)}
 
   @media (max-width:640px){
     .hero{min-height:auto;padding:24px 0 56px}
     .panel{margin-top:38px}
     .readout{margin-left:0;width:100%}
-    .row{grid-template-columns:1fr;gap:6px}
-    section{padding:64px 0}
+    section{padding:62px 0}
+    .topnav{gap:12px}
   }
   @media (prefers-reduced-motion:reduce){
     html{scroll-behavior:auto}
     h1{transition:none;transform:none}
-    .card{opacity:1;transform:none;transition:none}
+    .prog{opacity:1;transform:none;transition:none}
     .eyebrow i{animation:none}
     .btn:hover{transform:none}
   }
@@ -272,28 +201,28 @@
 
 <div class="wrap">
   <header class="top">
-    <div class="brand"><span class="dot" aria-hidden="true"></span>поле <small>/ demo</small></div>
-    <a id="repoLink" href="https://github.com/werzwer228-hue/neon-demo" rel="noopener">исходник на GitHub</a>
+    <div class="brand"><span class="dot" aria-hidden="true"></span>программы <small>/ витрина</small></div>
+    <nav class="topnav">
+      <a href="#programs">программы</a>
+      <a href="#contacts">контакты</a>
+    </nav>
   </header>
 
   <div class="hero">
-    <span class="eyebrow"><i aria-hidden="true"></i>canvas 2d · одно поле, ноль зависимостей</span>
-    <h1 id="title">Страница, которая <span class="grad">тянется к курсору</span></h1>
-    <p class="lede">Полторы сотни частиц живут в силовом поле: курсор их <b>притягивает</b>, клик <b>разбрасывает</b>, а переключатели ниже меняют физику в реальном времени. Всё нарисовано на одном <code>canvas</code> — без библиотек, картинок и внешних запросов.</p>
+    <span class="eyebrow"><i aria-hidden="true"></i>сборки · утилиты · эксперименты</span>
+    <h1 id="title">Всё, что я <span class="grad">сделал и выложил</span></h1>
+    <p class="lede">Здесь лежат мои программы — по одной карточке на каждую. Скачивается <b>файл напрямую</b>, без регистраций, зеркал и рекламы. Связаться можно в <b>Steam</b> или <b>Discord</b> — контакты ниже.</p>
 
     <div class="actions">
       <button class="btn primary" type="button" id="jump">
-        Попробовать
+        К программам
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0 5-5m-5 5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <a class="btn" href="https://github.com/werzwer228-hue/neon-demo" id="repoBtn" rel="noopener">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
-        Открыть репозиторий
-      </a>
+      <a class="btn" href="#contacts">Написать мне</a>
     </div>
 
     <div class="panel" id="controls">
-      <span class="label">режим</span>
+      <span class="label">фон</span>
       <div class="modes" role="group" aria-label="Режим силового поля">
         <button class="mode" type="button" data-mode="attract" aria-pressed="true">Притяжение</button>
         <button class="mode" type="button" data-mode="repel" aria-pressed="false">Отталкивание</button>
@@ -309,47 +238,41 @@
 
   <div class="rule"></div>
 
-  <section>
-    <h2>Что здесь на самом деле работает</h2>
-    <p class="sub">Ничего декоративного без функции: каждый пункт можно проверить в консоли или в исходнике страницы.</p>
-    <div class="cards">
-      <article class="card">
-        <div class="n">01</div>
-        <h3>Живое поле</h3>
-        <p>Позиция и скорость каждой частицы пересчитываются по потоку и силе от указателя. Скорость гасится трением, края заворачивают, близкие частицы соединяются линиями.</p>
-      </article>
-      <article class="card">
-        <div class="n">02</div>
-        <h3>Клик как импульс</h3>
-        <p>Нажатие добавляет радиальный толчок в радиусе 240 px — толпа разлетается и снова собирается. Работает и на тач-экране.</p>
-      </article>
-      <article class="card">
-        <div class="n">03</div>
-        <h3>Режимы и метрики</h3>
-        <p>Три варианта физики переключаются кнопками с <code>aria-pressed</code>, а счётчик кадров показывает реальную нагрузку, а не обещание.</p>
-      </article>
-      <article class="card">
-        <div class="n">04</div>
-        <h3>Уважение к настройкам</h3>
-        <p>При <code>prefers-reduced-motion</code> анимация останавливается, остаётся статичный кадр. Шрифты системные, внешних запросов нет.</p>
-      </article>
+  <section id="programs">
+    <h2>Программы</h2>
+    <p class="sub">Список собирается из папки <code>programs</code>: рядом с каждым файлом лежит запись в <code>programs.json</code>. Пока раздел пуст — первая сборка появится здесь.</p>
+    <div class="grid" id="list" hidden></div>
+    <div class="empty" id="empty" hidden>
+      <strong>Здесь пока пусто</strong>
+      <span>Как только появится первая программа, её карточка встанет на это место.</span>
     </div>
   </section>
 
-  <section style="padding-top:0">
-    <h2>Что внутри</h2>
-    <p class="sub">Один файл <code>index.html</code>: разметка, стили и скрипт. Собран под GitHub Pages, без сборки и зависимостей.</p>
-    <dl class="stack">
-      <div class="row"><dt>Графика</dt><dd>Canvas 2D, до 180 частиц, связи по расстоянию через квадрат длины — без O(n²) на каждом кадре целиком</dd></div>
-      <div class="row"><dt>Управление</dt><dd>Кнопки режимов, ссылка-переход к демо, клавиатурный фокус с видимой обводкой</dd></div>
-      <div class="row"><dt>Адаптив</dt><dd>Одна колонка на телефоне, плавающая панель управления, тач-события вместо hover</dd></div>
-      <div class="row"><dt>Вес</dt><dd>≈ 18 КБ одного HTML, ноль сетевых запросов после загрузки</dd></div>
-    </dl>
+  <section id="contacts" style="padding-top:0">
+    <h2>Контакты</h2>
+    <p class="sub">Пиши по любому поводу: баг, идея, вопрос по установке.</p>
+    <div class="contacts">
+      <div class="contact">
+        <span class="kind">Steam</span>
+        <a class="value" id="steam" href="https://steamcommunity.com/profiles/76561199575194684/" rel="noopener">профиль Steam</a>
+        <div class="row">
+          <a class="small" href="https://steamcommunity.com/profiles/76561199575194684/" rel="noopener">Открыть профиль</a>
+        </div>
+      </div>
+      <div class="contact">
+        <span class="kind">Discord</span>
+        <span class="value" id="discordName">baffik1234</span>
+        <div class="row">
+          <button class="small" type="button" id="copyDiscord" data-copy="baffik1234">Скопировать ник</button>
+          <span class="status" id="copyStatus" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+    </div>
   </section>
 
   <footer>
-    <span>Демо собрано в MultiTool · размещено на GitHub Pages</span>
-    <span><a href="https://github.com/werzwer228-hue/neon-demo" rel="noopener">github.com/werzwer228-hue/neon-demo</a></span>
+    <span>Программы выкладываются вручную · страница статическая, без аккаунтов и сбора данных</span>
+    <span id="year"></span>
   </footer>
 </div>
 
@@ -394,10 +317,8 @@
     for (var i = 0; i < n; i++) {
       var cyan = Math.random() > 0.42;
       particles.push({
-        x: rand(0, W),
-        y: rand(0, H),
-        vx: rand(-0.25, 0.25),
-        vy: rand(-0.25, 0.25),
+        x: rand(0, W), y: rand(0, H),
+        vx: rand(-0.25, 0.25), vy: rand(-0.25, 0.25),
         r: rand(0.9, 2.1),
         c: cyan ? "34,211,238" : "168,85,247",
         a: rand(0.35, 0.9)
@@ -434,13 +355,13 @@
         if (d2 < 62000 && d2 > 4) {
           var d = Math.sqrt(d2);
           var pull = 2600 / (d2 + 900);
-          var dir = mode === "repel" ? -1 : 1;
           if (mode === "swirl") {
             p.vx += (-dy / d) * pull * 6;
             p.vy += (dx / d) * pull * 6;
             p.vx += (dx / d) * pull * 1.6;
             p.vy += (dy / d) * pull * 1.6;
           } else {
+            var dir = mode === "repel" ? -1 : 1;
             p.vx += (dx / d) * pull * dir * 9;
             p.vy += (dy / d) * pull * dir * 9;
           }
@@ -477,7 +398,7 @@
     }
   }
 
-  function draw(t) {
+  function draw() {
     ctx.clearRect(0, 0, W, H);
 
     ctx.lineWidth = 0.6;
@@ -535,7 +456,7 @@
     var dt = last ? Math.min(48, t - last) : 16;
     last = t;
     step(t);
-    draw(t);
+    draw();
 
     acc += dt;
     frames++;
@@ -581,44 +502,129 @@
     pointer.y = e.clientY;
     pointer.active = true;
     bursts.push({ x: e.clientX, y: e.clientY, life: 1 });
-    if (!running) { step(performance.now()); draw(performance.now()); }
+    if (!running) { step(performance.now()); draw(); }
   }, { passive: true });
 
   window.addEventListener("pointerleave", function () { pointer.active = false; });
 
   document.getElementById("jump").addEventListener("click", function () {
-    var target = document.getElementById("controls");
-    if (target) target.scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "center" });
+    var target = document.getElementById("programs");
+    if (target) target.scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "start" });
   });
 
-  var io = new IntersectionObserver(function (entries) {
-    entries.forEach(function (entry) {
-      if (entry.isIntersecting) {
-        entry.target.classList.add("in");
-        io.unobserve(entry.target);
-      }
+  var listEl = document.getElementById("list");
+  var emptyEl = document.getElementById("empty");
+
+  function card(item) {
+    var a = document.createElement("a");
+    a.className = "prog";
+    a.href = "programs/" + String(item.file || "").replace(/^\/+/, "");
+    a.setAttribute("download", "");
+    var h = document.createElement("h3");
+    h.textContent = item.title || "Без названия";
+    a.appendChild(h);
+    if (item.description) {
+      var p = document.createElement("p");
+      p.textContent = item.description;
+      a.appendChild(p);
+    }
+    var meta = document.createElement("div");
+    meta.className = "meta";
+    [item.version, item.size, item.date].forEach(function (v) {
+      if (!v) return;
+      var chip = document.createElement("span");
+      chip.className = "chip";
+      chip.textContent = v;
+      meta.appendChild(chip);
     });
-  }, { threshold: 0.16 });
-  document.querySelectorAll(".card").forEach(function (card) { io.observe(card); });
+    if (meta.childNodes.length) a.appendChild(meta);
+    return a;
+  }
+
+  function reveal(nodes) {
+    if (!("IntersectionObserver" in window)) {
+      nodes.forEach(function (n) { n.classList.add("in"); });
+      return;
+    }
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("in");
+          io.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12 });
+    nodes.forEach(function (n) { io.observe(n); });
+  }
+
+  function showEmpty() {
+    emptyEl.hidden = false;
+    listEl.hidden = true;
+  }
+
+  function loadPrograms() {
+    if (!window.fetch || location.protocol === "file:") { showEmpty(); return; }
+    fetch("programs/programs.json", { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (data) {
+        var items = Array.isArray(data) ? data.filter(function (x) { return x && x.file; }) : [];
+        if (!items.length) { showEmpty(); return; }
+        listEl.hidden = false;
+        emptyEl.hidden = true;
+        var nodes = items.map(function (item) {
+          var c = card(item);
+          listEl.appendChild(c);
+          return c;
+        });
+        reveal(nodes);
+      })
+      .catch(function () { showEmpty(); });
+  }
+
+  var copyBtn = document.getElementById("copyDiscord");
+  var copyStatus = document.getElementById("copyStatus");
+
+  function legacyCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  copyBtn.addEventListener("click", function () {
+    var text = copyBtn.getAttribute("data-copy") || "";
+    function done(ok) {
+      copyStatus.textContent = ok ? "скопировано: " + text : "не удалось — выдели ник вручную";
+      window.setTimeout(function () { copyStatus.textContent = ""; }, 2600);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(legacyCopy(text)); });
+    } else {
+      done(legacyCopy(text));
+    }
+  });
+
+  document.getElementById("year").textContent = "© " + new Date().getFullYear();
 
   function onReduceChange() {
     running = !reduce.matches;
-    if (running) {
-      last = 0;
-      requestAnimationFrame(tick);
-    } else {
-      draw(0);
-    }
+    if (running) { last = 0; requestAnimationFrame(tick); }
+    else { draw(); }
   }
-  if (reduce.addEventListener) {
-    reduce.addEventListener("change", onReduceChange);
-  } else if (reduce.addListener) {
-    reduce.addListener(onReduceChange);
-  }
+  if (reduce.addEventListener) reduce.addEventListener("change", onReduceChange);
+  else if (reduce.addListener) reduce.addListener(onReduceChange);
 
   window.addEventListener("resize", resize);
 
   resize();
+  loadPrograms();
   if (running) requestAnimationFrame(tick);
 })();
 </script>
