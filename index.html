@@ -239,6 +239,10 @@
     border:1px solid rgba(255,255,255,.62);
     transition:transform .2s var(--ease),background .2s,box-shadow .2s;
   }
+  button.row{
+    appearance:none;font:inherit;color:inherit;text-align:left;
+    width:100%;cursor:pointer;
+  }
   .row:hover{background:rgba(255,255,255,.62);box-shadow:0 14px 26px -20px rgba(120,20,70,.8)}
   .row:active{transform:scale(.99)}
   .row .badge{
@@ -300,6 +304,64 @@
   .mini:hover{background:rgba(255,255,255,.82)}
   .mini:active{transform:scale(.97)}
   .status{font-size:11.5px;color:#7a2f56;min-height:1em;margin-left:2px}
+
+  .sheet{
+    position:fixed;inset:0;z-index:80;
+    display:grid;place-items:center;
+    padding:14px;
+    background:rgba(64,14,44,.42);
+    -webkit-backdrop-filter:blur(12px);
+    backdrop-filter:blur(12px);
+    opacity:0;pointer-events:none;
+    transition:opacity .25s var(--ease);
+  }
+  .sheet.open{opacity:1;pointer-events:auto}
+  .sheet-inner{
+    position:relative;
+    width:min(560px,100%);
+    max-height:88svh;
+    overflow:auto;
+    border-radius:28px;
+    padding:22px 20px 20px;
+    transform:translateY(16px) scale(.98);
+    transition:transform .32s var(--ease);
+  }
+  .sheet.open .sheet-inner{transform:none}
+  .sheet-close{
+    position:absolute;top:10px;right:10px;
+    appearance:none;border:1px solid rgba(255,255,255,.7);
+    background:rgba(255,255,255,.55);color:var(--plum);
+    width:38px;height:38px;border-radius:12px;font-size:20px;line-height:1;cursor:pointer;
+  }
+  .sheet-close:focus-visible{outline:2px solid var(--plum);outline-offset:3px}
+  .sheet-icon{
+    width:104px;height:104px;border-radius:24px;object-fit:cover;
+    border:1px solid rgba(255,255,255,.8);
+    box-shadow:0 18px 34px -18px rgba(96,14,55,.8);
+    background:rgba(255,255,255,.4);
+  }
+  .sheet h2{
+    margin:14px 0 8px;
+    font-size:22px;line-height:1.2;letter-spacing:-.02em;
+    text-transform:none;color:var(--plum);
+  }
+  .sheet-meta{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 14px}
+  .chipx{
+    font-size:11.5px;padding:4px 10px;border-radius:999px;
+    background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.72);
+    color:#7a2f56;
+  }
+  .sheet-desc{
+    margin:0 0 18px;white-space:pre-line;
+    font-size:14px;line-height:1.62;color:#5c1e3e;
+  }
+  .sheet-get{width:100%;flex:1 1 auto;justify-content:center}
+  .row .ico{
+    flex:0 0 auto;width:46px;height:46px;border-radius:14px;
+    object-fit:cover;border:1px solid rgba(255,255,255,.75);
+    background:linear-gradient(150deg,#ffd0e6,#ff9ecb);
+  }
+  body.sheet-open{overflow:hidden;touch-action:none}
 
   footer{position:relative;z-index:2;padding:2px 4px 8px;font-size:11.5px;color:#7a3a5c;text-align:center;line-height:1.5}
 
@@ -445,6 +507,17 @@
   <footer>Страница статическая, без аккаунтов и сбора данных.</footer>
 </main>
 
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <div class="sheet-inner glass">
+    <button class="sheet-close" type="button" id="sheetClose" aria-label="Закрыть окно">×</button>
+    <img class="sheet-icon" id="sheetIcon" src="" alt="">
+    <h2 id="sheetTitle"></h2>
+    <div class="sheet-meta" id="sheetMeta"></div>
+    <p class="sheet-desc" id="sheetDesc"></p>
+    <a class="pill solid sheet-get" id="sheetGet" href="#" download>Скачать</a>
+  </div>
+</section>
+
 <div class="dock-wrap">
   <nav class="dock glass" aria-label="Разделы">
     <button class="dock-btn" type="button" data-go="programs" aria-label="Программы">
@@ -484,15 +557,74 @@
   var programs = [];
   var listEl = document.getElementById("programsList");
 
-  function programRow(item) {
-    var external = /^https?:\/\//i.test(item.url || "");
-    var a = el("a", "row");
-    a.href = external ? item.url : "programs/" + String(item.file || "").replace(/^\/+/, "");
-    if (external) a.setAttribute("rel", "noopener");
-    else a.setAttribute("download", "");
+  var sheet = document.getElementById("sheet");
+  var sheetIcon = document.getElementById("sheetIcon");
+  var sheetTitle = document.getElementById("sheetTitle");
+  var sheetMeta = document.getElementById("sheetMeta");
+  var sheetDesc = document.getElementById("sheetDesc");
+  var sheetGet = document.getElementById("sheetGet");
 
-    var badge = el("span", "badge", String(item.title || "?").trim().charAt(0).toUpperCase());
-    badge.setAttribute("aria-hidden", "true");
+  function downloadHref(item) {
+    return /^https?:\/\//i.test(item.url || "")
+      ? item.url
+      : "programs/" + String(item.file || "").replace(/^\/+/, "");
+  }
+
+  function openSheet(item) {
+    if (item.icon) {
+      sheetIcon.src = item.icon;
+      sheetIcon.alt = "";
+      sheetIcon.style.display = "";
+    } else {
+      sheetIcon.removeAttribute("src");
+      sheetIcon.style.display = "none";
+    }
+    sheetTitle.textContent = item.title || "без названия";
+    sheetMeta.textContent = "";
+    [item.version, item.size, item.date].filter(Boolean).forEach(function (v) {
+      sheetMeta.appendChild(el("span", "chipx", v));
+    });
+    sheetDesc.textContent = item.details || item.description || "";
+    var href = downloadHref(item);
+    sheetGet.href = href;
+    if (/^https?:\/\//i.test(href)) sheetGet.removeAttribute("download");
+    else sheetGet.setAttribute("download", "");
+    sheet.hidden = false;
+    void sheet.offsetWidth;
+    sheet.classList.add("open");
+    document.body.classList.add("sheet-open");
+    document.getElementById("sheetClose").focus({ preventScroll: true });
+  }
+
+  function closeSheet() {
+    sheet.classList.remove("open");
+    document.body.classList.remove("sheet-open");
+    window.setTimeout(function () { if (!sheet.classList.contains("open")) sheet.hidden = true; }, 260);
+  }
+
+  document.getElementById("sheetClose").addEventListener("click", closeSheet);
+  sheet.addEventListener("click", function (e) {
+    if (e.target === sheet) closeSheet();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !sheet.hidden) closeSheet();
+  });
+
+  function programRow(item) {
+    var b = el("button", "row");
+    b.type = "button";
+
+    if (item.icon) {
+      var ico = el("img", "ico");
+      ico.src = item.icon;
+      ico.alt = "";
+      ico.loading = "lazy";
+      b.appendChild(ico);
+    } else {
+      var badge = el("span", "badge", String(item.title || "?").trim().charAt(0).toUpperCase());
+      badge.setAttribute("aria-hidden", "true");
+      b.appendChild(badge);
+    }
 
     var txt = el("span", "txt");
     txt.appendChild(el("b", null, item.title || "без названия"));
@@ -500,10 +632,10 @@
     if (meta) txt.appendChild(el("em", null, meta));
     if (item.description) txt.appendChild(el("span", null, item.description));
 
-    a.appendChild(badge);
-    a.appendChild(txt);
-    a.appendChild(el("span", "get", "скачать"));
-    return a;
+    b.appendChild(txt);
+    b.appendChild(el("span", "get", "подробнее"));
+    b.addEventListener("click", function () { openSheet(item); });
+    return b;
   }
 
   function renderPrograms(items) {

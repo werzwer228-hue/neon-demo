@@ -1,2 +1,4 @@
-.office-verify/
+﻿.office-verify/
 actions.json
+build/
+dist/
