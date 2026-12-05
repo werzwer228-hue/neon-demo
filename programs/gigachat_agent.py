@@ -51,6 +51,7 @@ class Config:
     scope: str = "GIGACHAT_API_PERS"
     model: str = DEFAULT_MODEL
     temperature: float = 0.7
+    max_tokens: int = 8192
     system_prompt: str = (
         "Ты полезный ассистент. Отвечай по-русски, кратко и по делу. "
         "Если не уверен в факте — скажи об этом прямо."
@@ -240,6 +241,7 @@ class GigaChatClient:
             "model": model,
             "messages": messages,
             "temperature": self.cfg.temperature,
+            "max_tokens": self.cfg.max_tokens,
             "stream": stream,
         }
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -273,6 +275,29 @@ class GigaChatClient:
                     raise AgentError(f"Сеть недоступна: {exc.reason}") from exc
         if last_error:
             raise last_error
+        raise AgentError("Не удалось получить ответ.")
+
+    def complete(self, messages: List[Dict[str, str]], model: Optional[str] = None) -> str:
+        """Обычный (не потоковый) ответ — для задач, где нужен готовый текст."""
+        target = model or self.cfg.model
+        for attempt in (0, 1):
+            try:
+                with self._request(messages, target, False) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                choices = payload.get("choices") or []
+                if not choices:
+                    raise AgentError("Сервер вернул пустой ответ.")
+                message = choices[0].get("message") or {}
+                return str(message.get("content") or "")
+            except urllib.error.HTTPError as exc:
+                if exc.code == 401 and attempt == 0:
+                    with self._lock:
+                        self._token = ""
+                    continue
+                body = _read_error(exc)
+                raise AgentError(f"Ошибка API (HTTP {exc.code}). {body}") from exc
+            except urllib.error.URLError as exc:
+                raise AgentError(f"Сеть недоступна: {exc.reason}") from exc
         raise AgentError("Не удалось получить ответ.")
 
     def _stream_once(self, messages: List[Dict[str, str]], model: str, on_delta: Callable[[str], None]) -> str:
@@ -427,6 +452,19 @@ class ChatApp:
             variable=self.temp_var, length=130, bg="#050805", fg="#8ef0a8",
             highlightthickness=0, troughcolor="#40234a", command=self._on_temp,
         ).pack(side="left", padx=(6, 16))
+
+        for label, handler in (
+            ("[ таблица ]", lambda: self.run_tool("table")),
+            ("[ презентация ]", lambda: self.run_tool("slides")),
+            ("[ картинка ]", lambda: self.run_tool("image")),
+            ("[ код ]", lambda: self.run_tool("code")),
+            ("[ настройки ]", self.open_settings),
+        ):
+            tk.Button(
+                top, text=label, command=handler,
+                bg="#0d1a10", fg="#38f07a", activebackground="#173a20", activeforeground="#38f07a",
+                relief="flat", bd=0, padx=8, pady=4, font=("Consolas", 9),
+            ).pack(side="left", padx=(0, 6))
 
         self.status = tk.Label(top, text="", bg="#050805", fg="#4e7a58")
         self.status.pack(side="right")
@@ -757,6 +795,15 @@ class ChatApp:
                     self._finish_answer(payload)
                 elif kind == "error":
                     self._fail_answer(payload)
+                elif kind == "tool_done":
+                    self._tool_finished(payload)
+                elif kind == "tool_error":
+                    from tkinter import messagebox
+
+                    self.busy = False
+                    self.send_btn.configure(state="normal")
+                    self.status.configure(text="ошибка")
+                    messagebox.showerror(APP_TITLE, payload)
         except queue.Empty:
             pass
         if self.root.winfo_exists():
@@ -796,6 +843,109 @@ class ChatApp:
         self.busy = False
         self.send_btn.configure(state="normal")
         self.status.configure(text=status)
+
+    def run_tool(self, kind: str) -> None:
+        if self.busy or not self.client:
+            return
+        from tkinter import simpledialog
+
+        prompts = {
+            "table": "Что за таблица? Опиши столбцы и строки",
+            "slides": "О чём презентация?",
+            "image": "Что нарисовать?",
+            "code": "Что должен делать код?",
+        }
+        desc = simpledialog.askstring(APP_TITLE, prompts.get(kind, "Описание"), parent=self.root)
+        if not desc:
+            return
+        self.busy = True
+        self.send_btn.configure(state="disabled")
+        self.status.configure(text="работаю…")
+        threading.Thread(target=self._tool_worker, args=(kind, desc), daemon=True).start()
+
+    def _tool_worker(self, kind: str, desc: str) -> None:
+        try:
+            from gigachat_tools import ask_code, ask_slides, ask_table, folder, generate_image
+
+            if kind == "table":
+                path = ask_table(self.client, desc, folder(self.db, "tables"))
+            elif kind == "slides":
+                path = ask_slides(self.client, desc, folder(self.db, "slides"))
+            elif kind == "code":
+                target = folder(self.db, "code") / (time.strftime("%Y%m%d-%H%M%S") + ".py")
+                path = ask_code(self.client, desc, target)
+            else:
+                path = generate_image(self.client, desc, folder(self.db, "images"))
+            self.events.put(("tool_done", str(path)))
+        except Exception as exc:  # noqa: BLE001
+            self.events.put(("tool_error", f"{type(exc).__name__}: {exc}"))
+
+    def _tool_finished(self, path: str) -> None:
+        from tkinter import messagebox
+
+        self.busy = False
+        self.send_btn.configure(state="normal")
+        self.status.configure(text="готово")
+        if messagebox.askyesno(APP_TITLE, f"Файл создан:\n{path}\n\nОткрыть?"):
+            try:
+                os.startfile(path)
+            except OSError:
+                pass
+
+    def open_settings(self) -> None:
+        from tkinter import filedialog
+
+        win = self.tk.Toplevel(self.root)
+        win.title("Настройки папок")
+        win.geometry("660x340")
+        win.configure(bg="#050805")
+        win.transient(self.root)
+        win.grab_set()
+
+        rows = [
+            ("dir_work", "рабочая папка"),
+            ("dir_tables", "таблицы"),
+            ("dir_slides", "презентации"),
+            ("dir_images", "картинки"),
+            ("dir_code", "код"),
+        ]
+        entries = {}
+        for i, (key, label) in enumerate(rows):
+            self.tk.Label(
+                win, text=label, bg="#050805", fg="#8ef0a8", font=("Consolas", 10), anchor="w",
+            ).grid(row=i, column=0, sticky="w", padx=10, pady=6)
+            var = self.tk.StringVar(value=meta_get(self.db, key) or "")
+            self.tk.Entry(
+                win, textvariable=var, width=48, bg="#0a120c", fg="#c8facc",
+                insertbackground="#38f07a", relief="flat",
+            ).grid(row=i, column=1, padx=6, pady=6, ipady=4)
+            entries[key] = var
+
+            def browse(_e=None, v=var):
+                chosen = filedialog.askdirectory(parent=win)
+                if chosen:
+                    v.set(chosen)
+
+            self.tk.Button(
+                win, text="…", command=browse, bg="#0d1a10", fg="#38f07a",
+                activebackground="#173a20", relief="flat", width=3,
+            ).grid(row=i, column=2, padx=(0, 10))
+
+        def save() -> None:
+            for key, var in entries.items():
+                value = var.get().strip()
+                if value:
+                    meta_set(self.db, key, value)
+                else:
+                    self.db.execute("DELETE FROM meta WHERE key = ?", (key,))
+            self.db.commit()
+            win.destroy()
+            self.status.configure(text="настройки сохранены")
+
+        self.tk.Button(
+            win, text="сохранить", command=save,
+            bg="#38f07a", fg="#04120a", activebackground="#7dffae", relief="flat", padx=16, pady=6,
+        ).grid(row=len(rows), column=0, columnspan=3, pady=12)
 
     def _on_close(self) -> None:
         try:

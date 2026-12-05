@@ -18,6 +18,7 @@ import os
 import sqlite3
 import sys
 import time
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 try:
@@ -34,6 +35,7 @@ try:
         normalize_credentials,
         open_db,
     )
+    from gigachat_tools import ask_code, ask_slides, ask_table, folder, generate_image, output_dir
 except ImportError as exc:
     print(f"Не найден модуль агента (gigachat_agent.py): {exc}")
     raise SystemExit(2)
@@ -48,6 +50,13 @@ HELP = """Команды:
   /temp ЧИСЛО      температура 0.0–1.5
   /reset           очистить текущий чат
   /save ФАЙЛ       сохранить текущий чат в txt
+  /table ОПИСАНИЕ   сделать таблицу xlsx
+  /slides ОПИСАНИЕ  сделать презентацию pptx
+  /image ПРОМПТ     сгенерировать картинку
+  /code [имя.py] ОПИСАНИЕ  написать файл кода
+  /files            открыть папку с файлами
+  /settings         показать папки
+  /setdir ВИД ПУТЬ  папка: work, tables, slides, images
   /key             заменить ключ доступа
   /help            эта справка
   /exit            выход
@@ -408,6 +417,90 @@ class Cli:
                 meta_set(self.conn, "key_override", "1")
                 self.client = GigaChatClient(self.cfg)
                 self.say("ключ обновлён и сохранён", "green")
+            return True
+
+        if cmd == "settings":
+            for key, label in (
+                ("dir_work", "рабочая"),
+                ("dir_tables", "таблицы"),
+                ("dir_slides", "презентации"),
+                ("dir_images", "картинки"),
+                ("dir_code", "код"),
+            ):
+                value = meta_get(self.conn, key) or "(по умолчанию)"
+                print(f"  {label:<12} {value}")
+            return True
+
+        if cmd == "setdir":
+            parts = arg.split(" ", 1)
+            if len(parts) != 2:
+                self.say("формат: /setdir tables C:\\путь", "dim")
+                return True
+            kind, path = parts[0].lower(), parts[1].strip().strip('"')
+            keys = {"work": "dir_work", "tables": "dir_tables", "slides": "dir_slides", "images": "dir_images", "code": "dir_code"}
+            if kind not in keys:
+                self.say("виды: work, tables, slides, images", "dim")
+                return True
+            try:
+                Path(path).mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                self.say(f"не создалось: {exc}", "red")
+                return True
+            meta_set(self.conn, keys[kind], path)
+            self.say(f"{kind}: {path}", "green")
+            return True
+
+        if cmd == "code":
+            if not arg:
+                self.say("формат: /code script.py что должен делать скрипт", "dim")
+                return True
+            parts = arg.split(" ", 1)
+            exts = (".py", ".js", ".ts", ".html", ".css", ".json", ".md", ".txt", ".sql", ".cs", ".cpp", ".java")
+            if parts[0].lower().endswith(exts):
+                name = Path(parts[0]).name
+                desc = parts[1] if len(parts) > 1 else parts[0]
+            else:
+                name = time.strftime("%Y%m%d-%H%M%S") + ".py"
+                desc = arg
+            path = folder(self.conn, "code") / name
+            self.say("пишу код, может занять минуту…", "dim")
+            try:
+                created = ask_code(self.client, desc, path)
+            except AgentError as exc:
+                self.say(f"[ошибка] {exc}", "red")
+                return True
+            except Exception as exc:  # noqa: BLE001
+                self.say(f"[ошибка] {type(exc).__name__}: {exc}", "red")
+                return True
+            self.say(f"готово: {created}", "green")
+            return True
+
+        if cmd in ("table", "slides", "image"):
+            if not arg:
+                self.say(f"нужно описание: /{cmd} ...", "dim")
+                return True
+            self.say("работаю, пара секунд…", "dim")
+            try:
+                if cmd == "table":
+                    path = ask_table(self.client, arg, folder(self.conn, "tables"))
+                elif cmd == "slides":
+                    path = ask_slides(self.client, arg, folder(self.conn, "slides"))
+                else:
+                    path = generate_image(self.client, arg, folder(self.conn, "images"))
+            except AgentError as exc:
+                self.say(f"[ошибка] {exc}", "red")
+                return True
+            except Exception as exc:  # noqa: BLE001
+                self.say(f"[ошибка] {type(exc).__name__}: {exc}", "red")
+                return True
+            self.say(f"готово: {path}", "green")
+            return True
+
+        if cmd == "files":
+            try:
+                os.startfile(str(output_dir()))
+            except OSError as exc:
+                self.say(f"не открылось: {exc}", "red")
             return True
 
         self.say("неизвестная команда, /help", "red")
