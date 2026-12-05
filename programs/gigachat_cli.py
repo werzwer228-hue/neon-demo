@@ -1,56 +1,62 @@
 ﻿#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-GigaChat-агент для командной строки (cmd / PowerShell).
+GigaChat-агент для cmd: чат, история и всё в одном окне консоли.
 
-Одно окно консоли: печатаешь сообщение — получаешь потоковый ответ.
-Ключ спрашивается один раз при первом запуске и хранится локально.
+Переписка хранится в той же базе, что у оконной версии:
+%APPDATA%\\gigachat-agent\\history.db
+Каждое сообщение коммитится сразу, ответ дописывается по ходу генерации.
 
-Запуск:
-    gigachat-agent-cli.exe
-    python gigachat_cli.py
+Запуск: gigachat-agent-cli.exe  (или python gigachat_cli.py)
 """
 
 from __future__ import annotations
 
 import ctypes
-import json
 import os
+import sqlite3
 import sys
 import time
-from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 try:
     from gigachat_agent import (
+        BUILTIN_CREDENTIALS,
         AgentError,
         Config,
         GigaChatClient,
         config_dir,
         config_path,
         load_config,
+        meta_get,
+        meta_set,
         normalize_credentials,
+        open_db,
     )
-except ImportError as exc:  # запуск из другой папки без исходников
+except ImportError as exc:
     print(f"Не найден модуль агента (gigachat_agent.py): {exc}")
     raise SystemExit(2)
 
 MODELS = ["GigaChat-Max", "GigaChat-Pro", "GigaChat-Plus", "GigaChat"]
 HELP = """Команды:
-  /help            эта справка
-  /model ИМЯ       сменить модель (GigaChat-Max, GigaChat-Pro, GigaChat-Plus, GigaChat)
+  /chats           список чатов
+  /open N          открыть чат по номеру
+  /new             новый чат
+  /del N           удалить чат по номеру
+  /model ИМЯ       сменить модель
   /temp ЧИСЛО      температура 0.0–1.5
-  /reset           очистить историю
-  /save ФАЙЛ       сохранить переписку в txt
+  /reset           очистить текущий чат
+  /save ФАЙЛ       сохранить текущий чат в txt
   /key             заменить ключ доступа
-  /exit            выйти
+  /help            эта справка
+  /exit            выход
 Enter — отправить сообщение."""
 
 C = {
     "reset": "\033[0m",
     "dim": "\033[90m",
-    "cyan": "\033[96m",
     "green": "\033[92m",
+    "cyan": "\033[96m",
     "pink": "\033[95m",
     "red": "\033[91m",
     "bold": "\033[1m",
@@ -58,7 +64,6 @@ C = {
 
 
 def _fix_streams() -> None:
-    """При перенаправлении вывода пишем UTF-8, в консоли Windows работает WriteConsoleW."""
     try:
         if not sys.stdout.isatty():
             sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -88,152 +93,330 @@ def paint(text: str, color: str, ansi: bool) -> str:
     return C.get(color, "") + text + C["reset"]
 
 
-def save_config(cfg: Config) -> None:
-    config_dir().mkdir(parents=True, exist_ok=True)
-    config_path().write_text(
-        json.dumps(
-            {
-                "credentials": cfg.credentials,
-                "scope": cfg.scope,
-                "model": cfg.model,
-                "temperature": cfg.temperature,
-                "system_prompt": cfg.system_prompt,
-            },
-            ensure_ascii=False,
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
+def load_client_config(conn: sqlite3.Connection, ansi: bool) -> Optional[Config]:
+    if BUILTIN_CREDENTIALS:
+        cfg = Config(credentials=BUILTIN_CREDENTIALS)
+    else:
+        cred = meta_get(conn, "credentials")
+        if cred:
+            cfg = Config(credentials=cred)
+        else:
+            try:
+                cfg = load_config(None)
+                meta_set(conn, "credentials", cfg.credentials)
+                meta_set(conn, "model", cfg.model)
+                meta_set(conn, "temperature", str(cfg.temperature))
+            except AgentError:
+                print(paint("Ключ GigaChat не найден.", "pink", ansi))
+                print("Вставь Authorization key из GigaChat Studio (Enter — выход):")
+                try:
+                    raw = input("> ").strip()
+                except (EOFError, KeyboardInterrupt):
+                    print()
+                    return None
+                if not raw:
+                    return None
+                cfg = Config(credentials=normalize_credentials(raw))
+                meta_set(conn, "credentials", cfg.credentials)
 
-
-def ask_key(ansi: bool) -> Optional[Config]:
-    print(paint("Ключ GigaChat не найден.", "pink", ansi))
-    print("Вставь Authorization key из GigaChat Studio (Enter — отмена):")
+    cfg.model = meta_get(conn, "model") or cfg.model
     try:
-        raw = input("> ").strip()
-    except (EOFError, KeyboardInterrupt):
-        print()
-        return None
-    if not raw:
-        return None
-    cfg = Config(credentials=normalize_credentials(raw))
-    try:
-        save_config(cfg)
-    except OSError as exc:
-        print(paint(f"Не удалось сохранить ключ: {exc}", "red", ansi))
-        return None
-    print(paint(f"Ключ сохранён: {config_path()}", "dim", ansi))
+        cfg.temperature = float(meta_get(conn, "temperature") or cfg.temperature)
+    except ValueError:
+        pass
     return cfg
 
 
-def banner(cfg: Config, ansi: bool) -> None:
-    print(paint("GigaChat-агент · консоль", "bold", ansi))
-    print(paint(f"модель: {cfg.model}   scope: {cfg.scope}", "dim", ansi))
-    print(paint("пиши сообщение и жми Enter. /help — команды, /exit — выход.", "dim", ansi))
-    print()
+class Cli:
+    def __init__(self, cfg: Config, conn: sqlite3.Connection, ansi: bool) -> None:
+        self.cfg = cfg
+        self.conn = conn
+        self.ansi = ansi
+        self.client = GigaChatClient(cfg)
+        self.chat_id: Optional[int] = None
+        self.order: List[int] = []
+
+    def say(self, text: str, color: str = "reset") -> None:
+        print(paint(text, color, self.ansi))
+
+    def refresh(self) -> None:
+        rows = self.conn.execute(
+            "SELECT id FROM chats ORDER BY updated DESC LIMIT 20"
+        ).fetchall()
+        self.order = [r[0] for r in rows]
+
+    def chat_title(self, chat_id: int) -> str:
+        row = self.conn.execute("SELECT title FROM chats WHERE id = ?", (chat_id,)).fetchone()
+        return row[0] if row else "?"
+
+    def create_chat(self) -> int:
+        now = time.time()
+        cur = self.conn.execute(
+            "INSERT INTO chats(title, created, updated) VALUES(?, ?, ?)",
+            ("Новый чат", now, now),
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def ensure_chat(self) -> None:
+        self.refresh()
+        self.chat_id = self.order[0] if self.order else self.create_chat()
+
+    def list_chats(self) -> None:
+        self.refresh()
+        if not self.order:
+            self.say("чатов нет", "dim")
+            return
+        for idx, cid in enumerate(self.order, 1):
+            row = self.conn.execute(
+                "SELECT title, updated, (SELECT COUNT(*) FROM messages m WHERE m.chat_id = chats.id) "
+                "FROM chats WHERE id = ?",
+                (cid,),
+            ).fetchone()
+            title, updated, count = row
+            stamp = time.strftime("%d.%m %H:%M", time.localtime(updated))
+            mark = "*" if cid == self.chat_id else " "
+            print(f"{mark} [{idx}] {title:<40} {stamp}  сообщений: {count}")
+
+    def show_chat(self, limit: int = 8) -> None:
+        if not self.chat_id:
+            return
+        rows = self.conn.execute(
+            "SELECT role, content FROM messages WHERE chat_id = ? AND content != '' "
+            "ORDER BY id DESC LIMIT ?",
+            (self.chat_id, limit),
+        ).fetchall()
+        rows.reverse()
+        self.say(f"чат: {self.chat_title(self.chat_id)}", "dim")
+        if not rows:
+            self.say("пусто — напиши первое сообщение", "dim")
+        for role, content in rows:
+            if role == "user":
+                print(paint("ты> ", "cyan", self.ansi) + content)
+            else:
+                print(paint("агент> ", "pink", self.ansi) + content)
+        print()
+
+    def open_chat(self, index: int) -> None:
+        self.refresh()
+        if not (1 <= index <= len(self.order)):
+            self.say("нет такого номера, /chats", "red")
+            return
+        self.chat_id = self.order[index - 1]
+        self.show_chat()
+
+    def delete_chat(self, index: int) -> None:
+        self.refresh()
+        if not (1 <= index <= len(self.order)):
+            self.say("нет такого номера, /chats", "red")
+            return
+        cid = self.order[index - 1]
+        self.conn.execute("DELETE FROM messages WHERE chat_id = ?", (cid,))
+        self.conn.execute("DELETE FROM chats WHERE id = ?", (cid,))
+        self.conn.commit()
+        if cid == self.chat_id:
+            self.chat_id = None
+        self.ensure_chat()
+        self.say("удалено", "dim")
+
+    def history(self) -> List[Dict[str, str]]:
+        rows = self.conn.execute(
+            "SELECT role, content FROM messages WHERE chat_id = ? AND content != '' ORDER BY id",
+            (self.chat_id,),
+        ).fetchall()
+        data = [{"role": "system", "content": self.cfg.system_prompt}]
+        for role, content in rows:
+            if role in ("user", "assistant") and content:
+                data.append({"role": role, "content": content})
+        return data
+
+    def send(self, text: str) -> None:
+        if not self.chat_id:
+            self.ensure_chat()
+
+        now = time.time()
+        self.conn.execute(
+            "INSERT INTO messages(chat_id, role, content, ts) VALUES(?, ?, ?, ?)",
+            (self.chat_id, "user", text, now),
+        )
+        title = self.chat_title(self.chat_id)
+        if title == "Новый чат":
+            short = " ".join(text.split())[:38]
+            self.conn.execute(
+                "UPDATE chats SET title = ? WHERE id = ?",
+                (short or "Новый чат", self.chat_id),
+            )
+        self.conn.execute("UPDATE chats SET updated = ? WHERE id = ?", (now, self.chat_id))
+        cur = self.conn.execute(
+            "INSERT INTO messages(chat_id, role, content, ts) VALUES(?, ?, ?, ?)",
+            (self.chat_id, "assistant", "", now),
+        )
+        draft_id = int(cur.lastrowid)
+        self.conn.commit()
+
+        messages = self.history()
+        print(paint("агент> ", "pink", self.ansi), end="", flush=True)
+
+        chunks: List[str] = []
+        last_save = 0.0
+
+        def on_delta(piece: str) -> None:
+            nonlocal last_save
+            chunks.append(piece)
+            print(piece, end="", flush=True)
+            now_ts = time.time()
+            if now_ts - last_save > 1.0:
+                self.conn.execute(
+                    "UPDATE messages SET content = ? WHERE id = ?",
+                    ("".join(chunks), draft_id),
+                )
+                self.conn.commit()
+                last_save = now_ts
+
+        try:
+            answer = self.client.ask(messages, on_delta)
+            self.conn.execute(
+                "UPDATE messages SET content = ? WHERE id = ?", (answer, draft_id)
+            )
+            self.conn.execute(
+                "UPDATE chats SET updated = ? WHERE id = ?", (time.time(), self.chat_id)
+            )
+            self.conn.commit()
+            print()
+        except AgentError as exc:
+            partial = "".join(chunks)
+            if partial:
+                self.conn.execute(
+                    "UPDATE messages SET content = ? WHERE id = ?", (partial, draft_id)
+                )
+            else:
+                self.conn.execute("DELETE FROM messages WHERE id = ?", (draft_id,))
+            self.conn.commit()
+            print()
+            self.say(f"[ошибка] {exc}", "red")
+        except KeyboardInterrupt:
+            print()
+            self.say("[прервано]", "dim")
+
+    def command(self, line: str) -> bool:
+        cmd, _, arg = line[1:].partition(" ")
+        cmd = cmd.lower()
+        arg = arg.strip()
+
+        if cmd in ("exit", "quit", "q"):
+            return False
+        if cmd in ("help", "h", "?"):
+            print(HELP)
+            return True
+        if cmd == "chats":
+            self.list_chats()
+            return True
+        if cmd == "open":
+            try:
+                self.open_chat(int(arg))
+            except ValueError:
+                self.say("нужен номер: /open 2", "red")
+            return True
+        if cmd == "new":
+            self.chat_id = self.create_chat()
+            self.say("новый чат", "dim")
+            return True
+        if cmd == "del":
+            try:
+                self.delete_chat(int(arg))
+            except ValueError:
+                self.say("нужен номер: /del 2", "red")
+            return True
+        if cmd == "model":
+            if arg not in MODELS:
+                self.say("модели: " + ", ".join(MODELS), "dim")
+                return True
+            self.cfg.model = arg
+            meta_set(self.conn, "model", arg)
+            self.say(f"модель: {arg}", "green")
+            return True
+        if cmd == "temp":
+            try:
+                value = float(arg.replace(",", "."))
+            except ValueError:
+                self.say("нужно число, например /temp 0.7", "red")
+                return True
+            self.cfg.temperature = max(0.0, min(1.5, value))
+            meta_set(self.conn, "temperature", str(self.cfg.temperature))
+            self.say(f"температура: {self.cfg.temperature}", "green")
+            return True
+        if cmd == "reset":
+            if self.chat_id:
+                self.conn.execute("DELETE FROM messages WHERE chat_id = ?", (self.chat_id,))
+                self.conn.commit()
+            self.say("чат очищен", "dim")
+            return True
+        if cmd == "save":
+            name = arg or f"gigachat-{time.strftime('%Y%m%d-%H%M%S')}.txt"
+            rows = self.conn.execute(
+                "SELECT role, content FROM messages WHERE chat_id = ? ORDER BY id",
+                (self.chat_id,),
+            ).fetchall()
+            lines = [("ты> " if r == "user" else "агент> ") + c for r, c in rows if c]
+            try:
+                with open(name, "w", encoding="utf-8") as fh:
+                    fh.write("\n".join(lines))
+                self.say(f"сохранено: {os.path.abspath(name)}", "green")
+            except OSError as exc:
+                self.say(f"не сохранилось: {exc}", "red")
+            return True
+        if cmd == "key":
+            print("Вставь новый Authorization key (Enter — отмена):")
+            raw = input("> ").strip()
+            if raw:
+                self.cfg.credentials = normalize_credentials(raw)
+                meta_set(self.conn, "credentials", self.cfg.credentials)
+                self.client = GigaChatClient(self.cfg)
+                self.say("ключ обновлён", "green")
+            return True
+
+        self.say("неизвестная команда, /help", "red")
+        return True
+
+    def run(self) -> None:
+        self.say("GIGACHAT-AGENT // cmd", "bold")
+        self.say(f"модель: {self.cfg.model} · база: {os.path.basename(str(config_dir()))}", "dim")
+        self.say("/chats — история, /help — команды, /exit — выход", "dim")
+        print()
+
+        self.ensure_chat()
+        self.show_chat()
+
+        while True:
+            try:
+                line = input(paint("ты> ", "cyan", self.ansi)).strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+            if not line:
+                continue
+            if line.startswith("/"):
+                if not self.command(line):
+                    break
+                continue
+            self.send(line)
+
+        try:
+            self.conn.commit()
+            self.conn.close()
+        except Exception:
+            pass
+        self.say("до связи", "dim")
 
 
 def main() -> int:
     _fix_streams()
     ansi = enable_ansi()
-
-    try:
-        cfg = load_config(None)
-    except AgentError:
-        cfg = ask_key(ansi)
-        if not cfg:
-            return 2
-
-    client = GigaChatClient(cfg)
-    history: List[Dict[str, str]] = [{"role": "system", "content": cfg.system_prompt}]
-    transcript: List[str] = []
-
-    banner(cfg, ansi)
-
-    while True:
-        try:
-            line = input(paint("ты> ", "cyan", ansi)).strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
-            break
-
-        if not line:
-            continue
-
-        if line.startswith("/"):
-            cmd, _, arg = line[1:].partition(" ")
-            cmd = cmd.lower()
-            arg = arg.strip()
-
-            if cmd in ("exit", "quit", "q"):
-                break
-            if cmd in ("help", "h", "?"):
-                print(HELP)
-                continue
-            if cmd == "reset":
-                history = [{"role": "system", "content": cfg.system_prompt}]
-                transcript.clear()
-                print(paint("история очищена", "dim", ansi))
-                continue
-            if cmd == "model":
-                if arg not in MODELS:
-                    print(paint("модели: " + ", ".join(MODELS), "dim", ansi))
-                    continue
-                cfg.model = arg
-                print(paint(f"модель: {arg}", "green", ansi))
-                continue
-            if cmd == "temp":
-                try:
-                    value = float(arg.replace(",", "."))
-                except ValueError:
-                    print(paint("нужно число, например /temp 0.7", "red", ansi))
-                    continue
-                cfg.temperature = max(0.0, min(1.5, value))
-                print(paint(f"температура: {cfg.temperature}", "green", ansi))
-                continue
-            if cmd == "save":
-                name = arg or f"gigachat-{time.strftime('%Y%m%d-%H%M%S')}.txt"
-                path = Path(name).expanduser()
-                try:
-                    path.write_text("\n".join(transcript), encoding="utf-8")
-                    print(paint(f"сохранено: {path.resolve()}", "green", ansi))
-                except OSError as exc:
-                    print(paint(f"не сохранилось: {exc}", "red", ansi))
-                continue
-            if cmd == "key":
-                new_cfg = ask_key(ansi)
-                if new_cfg:
-                    cfg.credentials = new_cfg.credentials
-                    client = GigaChatClient(cfg)
-                continue
-            print(paint("неизвестная команда, /help", "red", ansi))
-            continue
-
-        history.append({"role": "user", "content": line})
-        transcript.append(f"ты> {line}")
-        print(paint("агент> ", "pink", ansi), end="", flush=True)
-
-        chunks: List[str] = []
-
-        def on_delta(piece: str) -> None:
-            chunks.append(piece)
-            print(piece, end="", flush=True)
-
-        try:
-            answer = client.ask(history, on_delta)
-            print()
-            history.append({"role": "assistant", "content": answer})
-            transcript.append(f"агент> {answer}")
-        except AgentError as exc:
-            print()
-            print(paint(f"[ошибка] {exc}", "red", ansi))
-            history.pop()
-        except KeyboardInterrupt:
-            print()
-            print(paint("[прервано]", "dim", ansi))
-            history.pop()
-
-    print(paint("до связи", "dim", ansi))
+    conn = open_db()
+    cfg = load_client_config(conn, ansi)
+    if not cfg:
+        return 2
+    Cli(cfg, conn, ansi).run()
     return 0
 
 
