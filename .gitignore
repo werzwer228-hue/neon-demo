@@ -1,4 +1,7 @@
 ﻿.office-verify/
 actions.json
 build/
+build-cli/
 dist/
+__pycache__/
+*.pyc
