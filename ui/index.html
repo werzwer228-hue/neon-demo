@@ -199,6 +199,7 @@
   body.theme-green .wall{filter:hue-rotate(95deg) saturate(1.05)}
   body.theme-violet .wall{filter:hue-rotate(45deg) saturate(1.1)}
   body.theme-sunset .wall{filter:hue-rotate(-45deg) saturate(1.15)}
+  #rules{flex:1;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.75);background:rgba(255,255,255,.6);font:inherit;font-size:12.5px;color:var(--plum);outline:none;resize:vertical;min-height:80px}
   .theme-select{padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.75);
     background:rgba(255,255,255,.6);font:inherit;font-size:13px;color:var(--plum);outline:none;flex:1}
   .act-head{padding:10px 16px 6px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#7a2f56}
@@ -254,6 +255,7 @@
   <div class="modal glass">
     <h2>Папки</h2>
     <div class="field"><label>тема</label><select id="theme" class="theme-select"><option value="pink">розовая</option><option value="blue">голубая</option><option value="green">зелёная</option><option value="violet">сиреневая</option><option value="sunset">закат</option></select></div>
+    <div class="field" style="align-items:flex-start"><label>правила</label><textarea id="rules" rows="4" placeholder="свои правила: как отвечать, что учитывать, чего не делать"></textarea></div>
     <div class="field"><label>рабочая</label><input id="dir_work" placeholder="по умолчанию Documents\GigaChat"></div>
     <div class="field"><label>таблицы</label><input id="dir_tables"></div>
     <div class="field"><label>презентации</label><input id="dir_slides"></div>
@@ -401,6 +403,7 @@
     payload.shell_enabled = document.getElementById('shell_enabled').checked ? '1' : '0';
     payload.files_confirm = document.getElementById('files_confirm').checked ? '1' : '0';
     payload.theme = themeSelect.value;
+    payload.rules = document.getElementById('rules').value;
     await window.pywebview.api.save_settings(payload);
     await window.pywebview.api.set_opacity(document.getElementById('alpha').value / 100);
     document.getElementById('modalBack').classList.remove('open');
@@ -454,6 +457,7 @@
     document.getElementById('shell_enabled').checked = !!st.shell_enabled;
     document.getElementById('files_confirm').checked = !!st.files_confirm;
     themeSelect.value = st.theme || 'pink';
+    document.getElementById('rules').value = st.rules || '';
     applyTheme(st.theme || 'pink');
   }
   modelSelect.onchange = () => window.pywebview.api.set_model(modelSelect.value);

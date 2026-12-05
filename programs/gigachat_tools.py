@@ -57,8 +57,8 @@ def folder(conn, kind: str) -> Path:
     if raw:
         path = Path(raw)
     else:
-        base = meta_get(conn, "dir_work") or str(output_dir())
-        path = Path(base) / kind
+        base = meta_get(conn, "dir_work") or str(Path.home() / "Desktop")
+        path = Path(base)
     path.mkdir(parents=True, exist_ok=True)
     return path
 

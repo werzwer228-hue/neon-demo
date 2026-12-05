@@ -21,7 +21,7 @@ from queue import Empty, Queue
 from typing import Any, Dict, List, Optional
 
 import files_tool
-from gigachat_tools import parse_json_block
+from gigachat_tools import folder, parse_json_block
 from gigachat_agent import (
     BUILTIN_CREDENTIALS,
     AgentError,
@@ -183,6 +183,8 @@ class Api:
         for key, value in (("files_enabled", "1"), ("shell_enabled", "1"), ("files_confirm", "0")):
             if meta_get(self.conn, key) is None:
                 meta_set(self.conn, key, value)
+        if meta_get(self.conn, "dir_work") is None:
+            meta_set(self.conn, "dir_work", str(desktop_dir()))
 
     def _create_chat(self) -> int:
         now = time.time()
@@ -214,6 +216,7 @@ class Api:
             "alpha": STATE["alpha"],
             "models": MODELS,
             "theme": meta_get(self.conn, "theme") or "pink",
+            "rules": meta_get(self.conn, "rules") or "",
             "files_enabled": meta_get(self.conn, "files_enabled") == "1",
             "shell_enabled": meta_get(self.conn, "shell_enabled") == "1",
             "files_confirm": meta_get(self.conn, "files_confirm") != "0",
@@ -249,6 +252,8 @@ class Api:
         for flag in ("files_enabled", "shell_enabled", "files_confirm"):
             if flag in payload:
                 meta_set(self.conn, flag, "1" if str(payload.get(flag)) in ("1", "true", "True", "on") else "0")
+        if "rules" in payload:
+            meta_set(self.conn, "rules", str(payload.get("rules") or ""))
         if "theme" in payload:
             meta_set(self.conn, "theme", str(payload.get("theme") or "pink"))
         for key in DEFAULT_DIRS:
@@ -376,6 +381,48 @@ class Api:
             ).start()
         return {"ok": True}
 
+
+    def _save_code_blocks(self, conn, answer: str) -> str:
+        pattern = re.compile(r"```([a-zA-Z0-9+#._-]*)\n(.*?)```", re.S)
+        blocks = pattern.findall(answer)
+        if not blocks:
+            return answer
+        target = folder(conn, "code")
+        saved = []
+        for idx, (lang, body) in enumerate(blocks, 1):
+            ext = {
+                "python": ".py", "py": ".py", "javascript": ".js", "js": ".js",
+                "html": ".html", "css": ".css", "json": ".json", "sql": ".sql",
+                "bash": ".bat", "cmd": ".bat", "bat": ".bat", "cpp": ".cpp",
+                "csharp": ".cs", "cs": ".cs", "java": ".java", "typescript": ".ts",
+                "ts": ".ts", "text": ".txt", "": ".txt",
+            }.get((lang or "").lower(), ".txt")
+            name = time.strftime("%Y%m%d-%H%M%S") + f"-{idx}" + ext
+            path = target / name
+            try:
+                path.write_text(body.rstrip() + "\n", encoding="utf-8")
+                saved.append(str(path))
+            except OSError:
+                continue
+        if not saved:
+            return answer
+
+        def repl(match):
+            return "файл: " + saved.pop(0) if saved else match.group(0)
+
+        cleaned = pattern.sub(repl, answer)
+        self._log("код сохранён: " + str(len(saved)) + " файл(ов)", "ok")
+        return cleaned
+
+    def _rules(self) -> str:
+        return meta_get(self.conn, "rules") or ""
+
+    def _system(self) -> str:
+        base = self.cfg.system_prompt
+        rules = self._rules().strip()
+        if rules:
+            base += "\n\nПравила пользователя, выполняй их строго:\n" + rules
+        return base
 
     def _log(self, cmd: str, status: str, result: str = "") -> None:
         self.activity.append({
@@ -577,7 +624,7 @@ class Api:
                 "SELECT role, content FROM messages WHERE chat_id = ? AND content != '' AND id != ? ORDER BY id",
                 (self.current, draft_id),
             ).fetchall()
-            messages = [{"role": "system", "content": self.cfg.system_prompt}]
+            messages = [{"role": "system", "content": self._system()}]
             for role, content in rows:
                 if role in ("user", "assistant") and content:
                     messages.append({"role": role, "content": content})
@@ -598,9 +645,12 @@ class Api:
                     last_save = ts
 
             answer = self.client.ask(messages, on_delta)
-            conn.execute("UPDATE messages SET content = ? WHERE id = ?", (answer, draft_id))
+            cleaned = self._save_code_blocks(conn, answer)
+            conn.execute("UPDATE messages SET content = ? WHERE id = ?", (cleaned, draft_id))
             conn.execute("UPDATE chats SET updated = ? WHERE id = ?", (time.time(), self.current))
             conn.commit()
+            if cleaned != answer:
+                self.events.put(("replace", cleaned))
             self.events.put(("done", None))
         except AgentError as exc:
             if chunks:

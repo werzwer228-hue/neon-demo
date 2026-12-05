@@ -21,6 +21,14 @@ BLOCKED_ROOTS = {
 }
 
 
+def desktop_dir() -> Path:
+    home = Path.home()
+    for candidate in (home / "Desktop", home / "OneDrive" / "Desktop"):
+        if candidate.is_dir():
+            return candidate
+    return home / "Desktop"
+
+
 def expand(raw: str) -> Path:
     return Path(os.path.expandvars(str(raw).strip().strip('"'))).expanduser()
 
