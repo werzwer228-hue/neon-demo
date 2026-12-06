@@ -21,7 +21,7 @@ from queue import Empty, Queue
 from typing import Any, Dict, List, Optional
 
 import files_tool
-from gigachat_tools import bat_dir, folder, parse_json_block
+from gigachat_tools import bat_dir, folder, generate_image, parse_json_block
 from gigachat_agent import (
     BUILTIN_CREDENTIALS,
     AgentError,
@@ -954,5 +954,23 @@ def main() -> int:
     return 0
 
 
+def image_selftest(prompt: str) -> int:
+    """Тихая проверка генерации: пишет результат в %TEMP%/ga_image_test.txt."""
+    report = Path(os.environ.get("TEMP", str(Path.home()))) / "ga_image_test.txt"
+    try:
+        cfg = load_key()
+        if not cfg:
+            raise AgentError("ключ не найден")
+        client = GigaChatClient(cfg)
+        path = generate_image(client, prompt, Path.home() / "Desktop")
+        report.write_text("ok " + str(path), encoding="utf-8")
+        return 0
+    except Exception as exc:  # noqa: BLE001
+        report.write_text("fail " + str(exc), encoding="utf-8")
+        return 1
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 2 and sys.argv[1] == "--image-test":
+        raise SystemExit(image_selftest(sys.argv[2]))
     raise SystemExit(main())

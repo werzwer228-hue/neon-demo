@@ -358,20 +358,112 @@ def _image_from_response(raw: bytes, content_type: str) -> Optional[bytes]:
     return None
 
 
-def _pollinations(prompt: str, target: Path, width: int, height: int) -> Path:
-    url = (
-        "https://image.pollinations.ai/prompt/"
-        + urllib.parse.quote(prompt)
-        + f"?width={width}&height={height}&nologo=true&seed={random.randint(1, 999999)}"
-    )
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    ctx = ssl.create_default_context()
-    with urllib.request.urlopen(req, context=ctx, timeout=150) as resp:
-        data = resp.read()
-    if len(data) < 5000:
-        raise AgentError("сервис картинок вернул пустой ответ")
-    target.write_bytes(data)
+def _english_prompt(client: GigaChatClient, prompt: str) -> str:
+    """Превращает русскую просьбу в подробный английский промпт для FLUX."""
+    try:
+        text = client.complete(
+            [
+                {
+                    "role": "system",
+                    "content": (
+                        "Ты промпт-инженер для генератора изображений FLUX. "
+                        "Из запроса пользователя сделай один подробный английский промпт: "
+                        "главный объект, окружение, время суток, свет, ракурс, стиль и детали. "
+                        "Без кавычек, без пояснений, не больше 60 слов."
+                    ),
+                },
+                {"role": "user", "content": prompt},
+            ]
+        ).strip()
+    except Exception:  # noqa: BLE001
+        return prompt
+    line = next((item.strip() for item in text.splitlines() if item.strip()), "")
+    line = line.strip('"').strip("'")
+    return line or prompt
+
+
+def _save_image(data: bytes, target: Path) -> Path:
+    """Сохраняет картинку как JPEG, конвертируя webp/png при необходимости."""
+    from PIL import Image
+
+    image = Image.open(io.BytesIO(data)).convert("RGB")
+    image.save(target, "JPEG", quality=92)
     return target
+
+
+def _flux_space(prompt: str, target: Path, width: int, height: int) -> Path:
+    """FLUX.1-schnell на Hugging Face Spaces — без ключа и регистрации."""
+    from gradio_client import Client
+
+    width = max(256, min(1024, int(width) // 16 * 16))
+    height = max(256, min(1024, int(height) // 16 * 16))
+    client = Client("black-forest-labs/FLUX.1-schnell", verbose=False)
+    result = client.predict(
+        prompt=prompt,
+        seed=random.randint(1, 2**31 - 1),
+        randomize_seed=True,
+        width=width,
+        height=height,
+        num_inference_steps=4,
+        api_name="/infer",
+    )
+    path = result[0] if isinstance(result, (list, tuple)) else result
+    data = Path(str(path)).read_bytes()
+    if len(data) < 5000:
+        raise AgentError("FLUX вернул пустую картинку")
+    return _save_image(data, target)
+
+
+def _pollinations(prompt: str, target: Path, width: int, height: int) -> Path:
+    """Запасной бесплатный сервис, если FLUX недоступен."""
+    last_error = ""
+    for model in ("sana", ""):
+        suffix = f"&model={model}" if model else ""
+        url = (
+            "https://image.pollinations.ai/prompt/"
+            + urllib.parse.quote(prompt)
+            + f"?width={width}&height={height}&nologo=true&seed={random.randint(1, 999999)}{suffix}"
+        )
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        try:
+            with urllib.request.urlopen(req, context=ssl.create_default_context(), timeout=150) as resp:
+                data = resp.read()
+            if len(data) < 5000:
+                last_error = "сервис вернул пустой ответ"
+                continue
+            return _save_image(data, target)
+        except Exception as exc:  # noqa: BLE001
+            last_error = str(exc)
+    raise AgentError(f"сеть: {last_error}")
+
+
+def smart_image(
+    client: GigaChatClient,
+    prompt: str,
+    target_dir: Path,
+    width: int = 1024,
+    height: int = 1024,
+) -> Path:
+    """Картинка по запросу: FLUX → pollinations → локальная отрисовка."""
+    target_dir = Path(target_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / f"{_stamp()}-image.jpg"
+    english = _english_prompt(client, prompt)
+
+    errors = []
+    try:
+        return _flux_space(english, target, width, height)
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"FLUX: {exc}")
+    try:
+        return _pollinations(english, target, width, height)
+    except Exception as exc:  # noqa: BLE001
+        errors.append(str(exc))
+    try:
+        return _local_art(prompt, target, width, height)
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"локально: {exc}")
+    raise AgentError("Картинку не вышло: " + "; ".join(errors))
 
 
 def _local_art(prompt: str, target: Path, width: int, height: int) -> Path:
@@ -424,70 +516,7 @@ def _local_art(prompt: str, target: Path, width: int, height: int) -> Path:
 
 
 def generate_image(client: GigaChatClient, prompt: str, target_dir: Path, width: int = 1024, height: int = 1024) -> Path:
-    try:
-        return smart_image(client, prompt, target_dir, width, height)
-    except Exception:
-        pass
-
-    target = target_dir / f"{_stamp()}-image.jpg"
-    poll_error = ""
-    try:
-        return _pollinations(prompt, target, width, height)
-    except Exception as exc:  # noqa: BLE001
-        poll_error = str(exc)
-
-    cfg = client.cfg
-    token = client.token()
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json",
-        "Accept": "application/json, image/*",
-    }
-
-    attempts = [
-        (cfg.api_base + "/images", {"model": "GigaChat-Image", "prompt": prompt}),
-        (
-            cfg.api_base + "/chat/completions",
-            {
-                "model": "GigaChat-Image",
-                "messages": [{"role": "user", "content": prompt}],
-                "stream": False,
-            },
-        ),
-    ]
-
-    last_error = ""
-    for url, body in attempts:
-        req = urllib.request.Request(
-            url, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), method="POST"
-        )
-        for key, value in headers.items():
-            req.add_header(key, value)
-        try:
-            with urllib.request.urlopen(req, context=client.ssl_ctx, timeout=180) as resp:
-                raw = resp.read()
-                ctype = resp.headers.get("Content-Type", "")
-            image = _image_from_response(raw, ctype)
-            if not image:
-                last_error = "сервер ответил без картинки"
-                continue
-            target = target_dir / f"{_stamp()}-image.jpg"
-            target.write_bytes(image)
-            return target
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")[:200]
-            last_error = f"HTTP {exc.code}: {detail}"
-        except urllib.error.URLError as exc:
-            last_error = str(exc.reason)
-
-    try:
-        return _local_art(prompt, target, width, height)
-    except Exception as exc:  # noqa: BLE001
-        raise AgentError(
-            "Картинку сгенерировать не вышло. "
-            f"Сеть: {poll_error}; GigaChat: {last_error}; локально: {exc}"
-        ) from exc
-
+    return smart_image(client, prompt, target_dir, width, height)
 
 def ask_table(client: GigaChatClient, description: str, target_dir: Path) -> Path:
     messages = [
