@@ -299,6 +299,10 @@
     color:#fff;border-color:transparent;
     box-shadow:0 10px 22px -12px rgba(196,49,124,.9);
   }
+  .yt-box{margin-top:4px;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.66);background:rgba(255,255,255,.35)}
+  .yt-box iframe{display:block;width:100%;aspect-ratio:16/9;border:0}
+  .yt-row{display:flex;gap:8px;flex-wrap:wrap}
+  .yt-row .mini{text-decoration:none;display:inline-flex;align-items:center}
   .note{margin:0;font-size:12.5px;line-height:1.55;color:#6b2444}
 
   .mini{
@@ -518,7 +522,17 @@
       <button class="mini" type="button" data-track="neon" aria-pressed="true">Неон</button>
       <button class="mini" type="button" data-track="summer" aria-pressed="false">Лето</button>
     </div>
-    <p class="note">Звук собирается осцилляторами Web Audio: ни одной загрузки, ни одного файла. «Лето» — мажорный луп на 108 bpm с мелодией, клэпом и шейкером. Включение — только по нажатию, как того требуют браузеры.</p>
+    <div class="yt-box" id="ytBox" hidden>
+      <iframe id="ytFrame" title="Сборник на YouTube"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowfullscreen loading="lazy"></iframe>
+    </div>
+    <div class="yt-row">
+      <button class="mini" type="button" id="ytBtn" data-src="https://www.youtube.com/embed/m1FHksCn4bA?list=PLdK9-zv24SeooSgoUGbTd8QIV-D62OTeU&autoplay=1">включить сборник</button>
+      <a class="mini" href="https://www.youtube.com/playlist?list=PLdK9-zv24SeooSgoUGbTd8QIV-D62OTeU" target="_blank" rel="noopener">открыть на YouTube</a>
+    </div>
+
+    <p class="note">Звук собирается осцилляторами Web Audio: ни одной загрузки, ни одного файла. «Лето» — мажорный луп на 108 bpm с мелодией, клэпом и шейкером. Ниже можно включить сборник прямо с YouTube — плеер грузится только по нажатию.</p>
   </section>
 
   <footer>Страница статическая, без аккаунтов и сбора данных.</footer>
@@ -1082,6 +1096,24 @@
   });
   document.getElementById("playBtn").addEventListener("click", toggleMusic);
   document.getElementById("musicTop").addEventListener("click", toggleMusic);
+
+
+  var ytBtn = document.getElementById("ytBtn");
+  if (ytBtn) {
+    ytBtn.addEventListener("click", function () {
+      var box = document.getElementById("ytBox");
+      var frame = document.getElementById("ytFrame");
+      if (box.hidden) {
+        frame.src = ytBtn.getAttribute("data-src");
+        box.hidden = false;
+        ytBtn.textContent = "скрыть сборник";
+      } else {
+        box.hidden = true;
+        frame.src = "";
+        ytBtn.textContent = "включить сборник";
+      }
+    });
+  }
 
   load();
   syncMusicUI();
