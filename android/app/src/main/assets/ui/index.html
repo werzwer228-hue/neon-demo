@@ -43,14 +43,33 @@ header{position:sticky;top:0;z-index:5;padding:calc(10px + env(safe-area-inset-t
 .dot{width:7px;height:7px;border-radius:50%;background:#ff5fae;box-shadow:0 0 10px #ff5fae}
 .dot.busy{animation:pulse .9s infinite}
 @keyframes pulse{50%{opacity:.25}}
+.mode{border:1px solid rgba(255,160,210,.5);background:rgba(255,95,174,.16);color:#ffd9ee;
+  padding:5px 10px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.2px;flex:0 0 auto}
+.mode.on{background:linear-gradient(140deg,#ff5fae,#a13cff);color:#fff;border-color:transparent;
+  box-shadow:0 0 16px rgba(255,95,174,.5)}
+body.cheat #feed{font-size:18.5px;line-height:1.55}
+body.cheat .msg{font-size:18.5px;max-width:97%;padding:14px 16px;border-radius:22px;margin-bottom:14px}
+body.cheat .msg.user{font-size:16px;max-width:88%;opacity:.92}
+body.cheat .msg pre{font-size:15px;padding:14px}
+body.cheat textarea{font-size:18px;min-height:52px}
+body.cheat .tab{font-size:12.5px;padding:12px 4px}
+body.cheat .tab i{font-size:19px}
+body.cheat .msg .filecard .btn{font-size:15px;padding:10px 14px}
+body.cheat header{padding-bottom:8px}
 
-main{position:absolute;top:0;bottom:0;left:0;right:0;display:flex;flex-direction:column}
-#feed{flex:1;overflow-y:auto;padding:78px 14px calc(96px + var(--safe-b));
-  -webkit-overflow-scrolling:touch;scroll-behavior:smooth}
-.msg{max-width:92%;margin:0 0 12px;padding:12px 14px;border-radius:20px;
+main{position:absolute;top:0;bottom:0;left:0;right:0;overflow:hidden}
+#page-chat{position:absolute;top:0;left:0;right:0;bottom:calc(76px + var(--safe-b));display:flex;flex-direction:column;overflow:hidden}
+#feed{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:8px 12px 14px;
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;
+  scrollbar-width:thin;scrollbar-color:rgba(255,143,210,.55) transparent}
+#feed::-webkit-scrollbar{width:6px}
+#feed::-webkit-scrollbar-thumb{background:rgba(255,143,210,.5);border-radius:6px}
+#feed::-webkit-scrollbar-track{background:transparent}
+.msg{max-width:92%;margin:0 0 10px;padding:10px 13px;border-radius:20px;
   background:var(--glass);border:1px solid var(--line);
   backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
-  box-shadow:0 8px 26px rgba(0,0,0,.25);animation:in .35s cubic-bezier(.22,1,.36,1);white-space:pre-wrap;word-wrap:break-word}
+  box-shadow:0 8px 26px rgba(0,0,0,.25);animation:in .35s cubic-bezier(.22,1,.36,1);
+  white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere}
 @keyframes in{from{opacity:0;transform:translateY(12px) scale(.98)}}
 .msg.user{margin-left:auto;background:linear-gradient(140deg,rgba(255,95,174,.45),rgba(122,43,255,.32));
   border-color:rgba(255,160,210,.45)}
@@ -65,21 +84,22 @@ main{position:absolute;top:0;bottom:0;left:0;right:0;display:flex;flex-direction
 .btn.primary{background:linear-gradient(140deg,#ff5fae,#a13cff);border-color:transparent;box-shadow:0 8px 20px rgba(255,95,174,.35)}
 .msg img{max-width:100%;border-radius:12px;display:block;margin-top:8px}
 
-.composer{position:absolute;left:0;right:0;bottom:0;z-index:6;
-  padding:10px 12px calc(10px + var(--safe-b));
+.composer{flex:0 0 auto;z-index:6;
+  padding:8px 12px 10px;
   background:linear-gradient(0deg,rgba(18,6,15,.95),rgba(18,6,15,.5));
-  backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
-  border-top:1px solid var(--line);display:flex;gap:8px;align-items:flex-end}
-textarea{flex:1;resize:none;min-height:46px;max-height:132px;padding:12px 14px;border-radius:16px;
+  border-top:1px solid var(--line);display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+textarea{flex:1;resize:none;min-height:44px;max-height:120px;padding:11px 14px;border-radius:16px;
   border:1px solid var(--line);background:rgba(255,255,255,.08);color:var(--ink);
-  font:inherit;outline:none}
+  font:inherit;font-size:16px;outline:none;-webkit-user-select:text;user-select:text;
+  touch-action:manipulation}
 textarea::placeholder{color:#9d869a}
 .send{width:50px;height:50px;border-radius:16px;border:none;flex:0 0 auto;
   background:linear-gradient(140deg,#ff8fd2,#a13cff);color:#1a0512;font-size:20px;font-weight:800;
   box-shadow:0 10px 24px rgba(255,95,174,.4)}
 .send:active{transform:scale(.94)}
 .send.stop{background:linear-gradient(140deg,#ff6b6b,#c22)}
-.sugg{display:flex;gap:8px;overflow-x:auto;padding:0 14px 10px;scrollbar-width:none}
+.sugg{flex:0 0 auto;display:flex;gap:8px;overflow-x:auto;padding:0 12px 8px;scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;touch-action:pan-x}
 .sugg::-webkit-scrollbar{display:none}
 .chip{flex:0 0 auto;font-size:12.5px;padding:8px 12px;border-radius:999px;border:1px solid var(--line);
   background:rgba(255,255,255,.07);color:#f0dcea}
@@ -118,7 +138,10 @@ input,select{width:100%;padding:12px 14px;border-radius:14px;border:1px solid va
     <div class="title">GigaChat Agent</div>
     <div class="sub" id="modelLabel">GigaChat</div>
   </div>
-  <div class="status"><span class="dot" id="dot"></span><span id="statusText">готов</span></div>
+  <div class="status">
+    <button class="mode" id="modeBtn" type="button" title="Режим списывания">шпаргалка</button>
+    <span class="dot" id="dot"></span><span id="statusText">готов</span>
+  </div>
 </header>
 
 <main>
@@ -192,6 +215,22 @@ const SYS = "Ты ИИ-агент в Android-приложении. Отвеча�
  + "и в первой строке блока укажи имя файла в виде: ```python filename=sort.py. Пользователь сохранит блок кнопкой. "
  + "Если просят картинку — скажи, что рисуешь, и не пиши код. Не притворяйся, что у тебя есть доступ к системным командам Android.";
 
+const SYS_CHEAT = "Ты отвечаешь на вопрос так, чтобы ответ можно было быстро переписать от руки на листок. "
+ + "Пиши максимально коротко: 2–5 строк или короткие пункты, только суть, без вступлений, без повторов вопроса, без выводов и итогов. "
+ + "Никакого кода и markdown, кроме простых номеров пунктов. Пиши простыми словами, которые легко запомнить. "
+ + "Если вопрос сложный — дай самый короткий правильный ответ, а не объяснение. Отвечай по-русски.";
+
+let cheat = false;
+try{ cheat = localStorage.getItem('cheat') === '1'; }catch(e){}
+
+function applyCheat(){
+  document.body.classList.toggle('cheat', cheat);
+  const b = $('#modeBtn');
+  if(b){ b.textContent = cheat ? 'списать' : 'шпаргалка'; b.classList.toggle('on', cheat); }
+  try{ localStorage.setItem('cheat', cheat ? '1' : '0'); }catch(e){}
+}
+
+
 function render(text, role){
   const m = el('div','msg'+(role==='user'?' user':''));
   const parts = splitFences(text);
@@ -264,8 +303,9 @@ function send(){
 
 function askModel(){
   if(!A){ render('Нет доступа к системному мосту. Открой приложение заново.','err'); return; }
-  setBusy(true,'думаю…');
-  const payload = {messages:[{role:'system',content:SYS}, ...history.slice(-24)]};
+  setBusy(true, cheat ? 'пишу шпаргалку…' : 'думаю…');
+  const tail = cheat ? 8 : 24;
+  const payload = {messages:[{role:'system',content: cheat ? SYS_CHEAT : SYS}, ...history.slice(-tail)]};
   const id = 'cb'+(++cbSeq);
   cbs[id] = (json)=>{
     setBusy(false,'готов');
@@ -371,6 +411,11 @@ function loadSettings(){
 $('#model').onchange = e => { A.setSetting('model', e.target.value); $('#modelLabel').textContent=e.target.value; };
 $('#key').onchange = e => { A.setSetting('key', e.target.value.trim()); A.resetToken(); toast('Ключ сохранён'); };
 $('#resetToken').onclick = ()=>{ A.resetToken(); toast('Токен сброшен'); };
+$('#modeBtn').onclick = ()=>{
+  cheat = !cheat;
+  applyCheat();
+  toast(cheat ? 'Режим списывания: ответы коротко, шрифт крупнее' : 'Обычный режим');
+};
 $('#clearChat').onclick = ()=>{ if(confirm('Очистить историю чата?')){ history=[]; saveHistory(); feed.innerHTML=''; toast('История очищена'); } };
 
 let toastEl=null, toastT=null;
@@ -389,9 +434,10 @@ window.__back = function(){
 };
 
 loadHistory();
+applyCheat();
 history.filter(m=>m.role!=='system').forEach(m=> render(m.content, m.role));
 if(!history.length){
-  render('Привет. Я агент GigaChat прямо в телефоне: отвечу на вопрос, напишу код и файл, нарисую картинку.\n\nСкажи «нарисуй…» для картинки или попроси файл — получишь блок кода с кнопкой «Сохранить».','assistant');
+  render('Привет. Я агент GigaChat прямо в телефоне: отвечу на вопрос, напишу код и файл, нарисуй картинку.\n\nСкажи «нарисуй…» для картинки или попроси файл — получишь блок кода с кнопкой «Сохранить».\n\nКнопка «шпаргалка» сверху включает режим списывания: ответы в 2–5 строк и шрифт крупнее.','assistant');
 }
 loadSettings();
 </script>
