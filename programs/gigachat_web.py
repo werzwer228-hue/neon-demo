@@ -46,7 +46,7 @@ CODE_RE = r"(напиши|сделай|создай|сгенерируй|нак�
 PATTERNS = [
     ("table", r"таблиц|таблич|xlsx|эксел|сводк"),
     ("slides", r"презентац|слайд|pptx"),
-    ("image", r"картинк|изображени|нарису|фото"),
+    ("image", r"картинк|изображени|нарису|фото|generate (a |an )?(photo|image|picture)|draw (a |an )?|make (a |an )?(photo|image|picture)|create (a |an )?(photo|image|picture)|image of"),
     ("code", r"напиши код|скрипт|программ|код на|файл кода|калькулятор|приложени|игр[ауы]|бот[а]?|сайт|утилит"),
 ]
 
@@ -233,6 +233,7 @@ class Api:
 
     def get_state(self) -> Dict[str, Any]:
         settings = {key: (meta_get(self.conn, key) or "") for key in DEFAULT_DIRS}
+        settings["hf_token"] = meta_get(self.conn, "hf_token") or ""
         return {
             "chats": self._chats(),
             "current": self.current,
@@ -281,6 +282,8 @@ class Api:
             meta_set(self.conn, "rules", str(payload.get("rules") or ""))
         if "theme" in payload:
             meta_set(self.conn, "theme", str(payload.get("theme") or "pink"))
+        if "hf_token" in payload:
+            meta_set(self.conn, "hf_token", str(payload.get("hf_token") or "").strip())
         for key in DEFAULT_DIRS:
             if key not in payload:
                 continue

@@ -368,7 +368,7 @@ def _english_prompt(client: GigaChatClient, prompt: str) -> str:
                     "content": (
                         "Ты промпт-инженер для генератора изображений FLUX. "
                         "Из запроса пользователя сделай один подробный английский промпт: "
-                        "главный объект, окружение, время суток, свет, ракурс, стиль и детали. "
+                        "главный объект, все предметы и их взаимодействие, окружение, время суток, свет, ракурс, стиль. "
                         "Без кавычек, без пояснений, не больше 60 слов."
                     ),
                 },
@@ -391,13 +391,28 @@ def _save_image(data: bytes, target: Path) -> Path:
     return target
 
 
+def _hf_token() -> str:
+    """Бесплатный токен Hugging Face из настроек, если пользователь его вставил."""
+    try:
+        from gigachat_agent import meta_get, open_db
+
+        conn = open_db()
+        try:
+            return (meta_get(conn, "hf_token") or "").strip()
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _flux_space(prompt: str, target: Path, width: int, height: int) -> Path:
     """FLUX.1-schnell на Hugging Face Spaces — без ключа и регистрации."""
     from gradio_client import Client
 
     width = max(256, min(1024, int(width) // 16 * 16))
     height = max(256, min(1024, int(height) // 16 * 16))
-    client = Client("black-forest-labs/FLUX.1-schnell", verbose=False)
+    token = _hf_token()
+    client = Client("black-forest-labs/FLUX.1-schnell", verbose=False, hf_token=token or None)
     result = client.predict(
         prompt=prompt,
         seed=random.randint(1, 2**31 - 1),
@@ -415,25 +430,37 @@ def _flux_space(prompt: str, target: Path, width: int, height: int) -> Path:
 
 
 def _pollinations(prompt: str, target: Path, width: int, height: int) -> Path:
-    """Запасной бесплатный сервис, если FLUX недоступен."""
+    """Бесплатный сервис pollinations: работает без ключа, если указать referrer."""
+    from PIL import Image
+
     last_error = ""
-    for model in ("sana", ""):
-        suffix = f"&model={model}" if model else ""
-        url = (
-            "https://image.pollinations.ai/prompt/"
-            + urllib.parse.quote(prompt)
-            + f"?width={width}&height={height}&nologo=true&seed={random.randint(1, 999999)}{suffix}"
-        )
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        try:
-            with urllib.request.urlopen(req, context=ssl.create_default_context(), timeout=150) as resp:
-                data = resp.read()
+    models = ("", "flux", "sana")
+    for model in models:
+        for attempt in range(2):
+            suffix = f"&model={model}" if model else ""
+            url = (
+                "https://image.pollinations.ai/prompt/"
+                + urllib.parse.quote(prompt)
+                + f"?width={width}&height={height}&nologo=true&referrer=multitool"
+                + f"&seed={random.randint(1, 999999)}{suffix}"
+            )
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            try:
+                with urllib.request.urlopen(req, context=ssl.create_default_context(), timeout=150) as resp:
+                    data = resp.read()
+            except Exception as exc:  # noqa: BLE001
+                last_error = str(exc)
+                time.sleep(6)
+                continue
             if len(data) < 5000:
                 last_error = "сервис вернул пустой ответ"
                 continue
-            return _save_image(data, target)
-        except Exception as exc:  # noqa: BLE001
-            last_error = str(exc)
+            image = Image.open(io.BytesIO(data)).convert("RGB")
+            w, h = image.size
+            image = image.crop((0, 0, w, max(64, h - 46)))
+            image.save(target, "JPEG", quality=92)
+            return target
+
     raise AgentError(f"сеть: {last_error}")
 
 
@@ -444,7 +471,7 @@ def smart_image(
     width: int = 1024,
     height: int = 1024,
 ) -> Path:
-    """Картинка по запросу: FLUX → pollinations → локальная отрисовка."""
+    """Картинка по запросу: FLUX, затем pollinations. Без пятен-заглушек."""
     target_dir = Path(target_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / f"{_stamp()}-image.jpg"
@@ -454,17 +481,23 @@ def smart_image(
     try:
         return _flux_space(english, target, width, height)
     except Exception as exc:  # noqa: BLE001
-        errors.append(f"FLUX: {exc}")
+        text = str(exc)
+        if "ZeroGPU" in text or "quota" in text.lower():
+            text = (
+                "бесплатная квота FLUX на этот час исчерпана. "
+                "Вставь бесплатный токен Hugging Face в настройках ⚙ (поле «токен HF») — квота станет больше"
+            )
+        errors.append(f"FLUX: {text}")
     try:
         return _pollinations(english, target, width, height)
     except Exception as exc:  # noqa: BLE001
         errors.append(str(exc))
-    try:
-        return _local_art(prompt, target, width, height)
-    except Exception as exc:  # noqa: BLE001
-        errors.append(f"локально: {exc}")
-    raise AgentError("Картинку не вышло: " + "; ".join(errors))
 
+    raise AgentError(
+        "Генератор картинок сейчас недоступен: "
+        + " | ".join(errors)
+        + ". Попробуй ещё раз через минуту."
+    )
 
 def _local_art(prompt: str, target: Path, width: int, height: int) -> Path:
     """Локальная абстрактная картинка: всегда работает, без сети."""

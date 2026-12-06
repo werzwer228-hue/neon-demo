@@ -93,8 +93,8 @@ class Setup(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title(f"Установка {APP_NAME}")
-        self.geometry("560x360")
-        self.resizable(False, False)
+        self.geometry("600x500")
+        self.resizable(False, True)
         self.configure(bg=BG)
         self.install_button = None
         self.launch_var = tk.BooleanVar(value=True)
@@ -139,7 +139,7 @@ class Setup(tk.Tk):
         self.progress.update_idletasks()
         self.progress_width = self.progress.winfo_width() or 500
 
-        tk.Checkbutton(
+        self.launch_box = tk.Checkbutton(
             self,
             text="Запустить после установки",
             variable=self.launch_var,
@@ -151,10 +151,14 @@ class Setup(tk.Tk):
             font=("Segoe UI", 10),
             bd=0,
             highlightthickness=0,
-        ).pack(anchor="w", padx=26, pady=(16, 0))
+        )
+        self.launch_box.pack(side="bottom", anchor="w", padx=30, pady=(8, 0))
+
+        footer = tk.Frame(self, bg=BG)
+        footer.pack(side="bottom", fill="x", padx=30, pady=(10, 22))
 
         self.install_button = tk.Button(
-            self,
+            footer,
             text="Установить",
             command=self.start,
             bg=ACCENT,
@@ -168,7 +172,23 @@ class Setup(tk.Tk):
             pady=10,
             cursor="hand2",
         )
-        self.install_button.pack(pady=18)
+        self.install_button.pack(side="left")
+
+        tk.Button(
+            footer,
+            text="Папка установки",
+            command=lambda: os.startfile(str(DEST)) if DEST.exists() else None,
+            bg=CARD,
+            fg=INK,
+            activebackground="#33202b",
+            activeforeground=INK,
+            relief="flat",
+            bd=0,
+            font=("Segoe UI", 10),
+            padx=14,
+            pady=10,
+            cursor="hand2",
+        ).pack(side="right")
 
     def set_progress(self, value: float, text: str) -> None:
         width = max(0, min(1.0, value)) * self.progress.winfo_width()

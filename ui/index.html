@@ -306,6 +306,7 @@
     <div class="field"><label>презентации</label><input id="dir_slides"></div>
     <div class="field"><label>картинки</label><input id="dir_images"></div>
     <div class="field"><label>код</label><input id="dir_code"></div>
+    <div class="field"><label>токен HF</label><input id="hf_token" placeholder="бесплатный токен huggingface.co/settings/tokens — больше картинок"></div>
     <div class="field"><label>файлы</label><input type="checkbox" id="files_enabled" style="flex:0 0 auto;width:18px;height:18px;accent-color:#e2549b"></div>
     <div class="field"><label>команды cmd</label><input type="checkbox" id="shell_enabled" style="flex:0 0 auto;width:18px;height:18px;accent-color:#e2549b"></div>
     <div class="field"><label>спрашивать</label><input type="checkbox" id="files_confirm" style="flex:0 0 auto;width:18px;height:18px;accent-color:#e2549b"></div>
@@ -441,7 +442,7 @@
 
   document.getElementById('settingsBtn').onclick = async () => {
     const st = await window.pywebview.api.get_state();
-    ['dir_work','dir_tables','dir_slides','dir_images','dir_code'].forEach(k => {
+    ['dir_work','dir_tables','dir_slides','dir_images','dir_code','hf_token'].forEach(k => {
       document.getElementById(k).value = (st.settings && st.settings[k]) || '';
     });
     document.getElementById('modalBack').classList.add('open');
@@ -449,7 +450,7 @@
   document.getElementById('closeModal').onclick = () => document.getElementById('modalBack').classList.remove('open');
   document.getElementById('saveModal').onclick = async () => {
     const payload = {};
-    ['dir_work','dir_tables','dir_slides','dir_images','dir_code'].forEach(k => {
+    ['dir_work','dir_tables','dir_slides','dir_images','dir_code','hf_token'].forEach(k => {
       payload[k] = document.getElementById(k).value.trim();
     });
     payload.files_enabled = document.getElementById('files_enabled').checked ? '1' : '0';
