@@ -540,6 +540,35 @@
     <p class="hint">Двигай пальцем или курсором — фон и карточки реагируют.</p>
   </section>
 
+  <section class="card glass music-card" id="music">
+    <h2>музыка</h2>
+    <p class="sub">Свой плеер с визуализатором: выбираешь файлы с компьютера — играют прямо здесь, без YouTube и VPN.</p>
+    <div class="player-shell" id="playerShell">
+      <canvas id="viz" aria-hidden="true"></canvas>
+      <div class="player-ui">
+        <div class="player-top">
+          <button class="poster-play" type="button" id="playBtn" aria-label="Играть">
+            <svg viewBox="0 0 24 24" aria-hidden="true" id="playIcon"><path d="M8 5v14l11-7z"/></svg>
+          </button>
+          <div class="player-info">
+            <div class="t" id="trackTitle">ничего не выбрано</div>
+            <div class="m" id="trackMeta">добавь mp3 с компьютера — файлы не уходят на сервер</div>
+          </div>
+        </div>
+        <div class="seek" id="seek" role="slider" aria-label="Позиция"><div class="seek-fill" id="seekFill"></div></div>
+        <div class="player-row">
+          <button class="mini" type="button" id="addTracks">добавить треки</button>
+          <button class="mini" type="button" id="prevTrack" aria-label="Предыдущий">◀</button>
+          <button class="mini" type="button" id="nextTrack" aria-label="Следующий">▶</button>
+          <label class="vol"><span>громкость</span><input type="range" id="volume" min="0" max="100" value="85"></label>
+        </div>
+        <ul class="track-list" id="trackList"></ul>
+      </div>
+      <input type="file" id="filePicker" accept="audio/*" multiple hidden>
+    </div>
+    <p class="note">Файлы хранятся только в твоём браузере (IndexedDB) и никуда не загружаются. Перетащи mp3 прямо в плеер или нажми «добавить треки».</p>
+  </section>
+
   <section class="card glass" id="programs">
     <h2>программы</h2>
     <p class="sub">Нажми на строку — начнётся скачивание.</p>
@@ -572,34 +601,7 @@
     <p class="status" id="copyStatus" role="status" aria-live="polite"></p>
   </section>
 
-  <section class="card glass music-card" id="music">
-    <h2>музыка</h2>
-    <p class="sub">Свой плеер с визуализатором: выбираешь файлы с компьютера — играют прямо здесь, без YouTube и VPN.</p>
-    <div class="player-shell" id="playerShell">
-      <canvas id="viz" aria-hidden="true"></canvas>
-      <div class="player-ui">
-        <div class="player-top">
-          <button class="poster-play" type="button" id="playBtn" aria-label="Играть">
-            <svg viewBox="0 0 24 24" aria-hidden="true" id="playIcon"><path d="M8 5v14l11-7z"/></svg>
-          </button>
-          <div class="player-info">
-            <div class="t" id="trackTitle">ничего не выбрано</div>
-            <div class="m" id="trackMeta">добавь mp3 с компьютера — файлы не уходят на сервер</div>
-          </div>
-        </div>
-        <div class="seek" id="seek" role="slider" aria-label="Позиция"><div class="seek-fill" id="seekFill"></div></div>
-        <div class="player-row">
-          <button class="mini" type="button" id="addTracks">добавить треки</button>
-          <button class="mini" type="button" id="prevTrack" aria-label="Предыдущий">◀</button>
-          <button class="mini" type="button" id="nextTrack" aria-label="Следующий">▶</button>
-          <label class="vol"><span>громкость</span><input type="range" id="volume" min="0" max="100" value="85"></label>
-        </div>
-        <ul class="track-list" id="trackList"></ul>
-      </div>
-      <input type="file" id="filePicker" accept="audio/*" multiple hidden>
-    </div>
-    <p class="note">Файлы хранятся только в твоём браузере (IndexedDB) и никуда не загружаются. Перетащи mp3 прямо в плеер или нажми «добавить треки».</p>
-  </section>
+  
 
   <footer>Страница статическая, без аккаунтов и сбора данных.</footer>
 </main>
