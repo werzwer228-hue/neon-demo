@@ -168,7 +168,7 @@
   main{
     position:relative;z-index:2;
     padding:6px 12px calc(112px + env(safe-area-inset-bottom));
-    display:flex;flex-direction:column;gap:14px;
+    display:flex;flex-direction:column;gap:22px;
     max-width:1000px;margin:0 auto;
   }
 
@@ -228,11 +228,11 @@
   }
   .sub{margin:0 0 14px;font-size:13px;color:#7a3a5c}
 
-  .rows{display:flex;flex-direction:column;gap:9px}
+  .rows{display:flex;flex-direction:column;gap:18px}
   .row{
     position:relative;overflow:hidden;
     display:flex;align-items:center;gap:12px;
-    min-height:64px;padding:12px 13px;
+    min-height:72px;padding:16px 15px;
     border-radius:17px;
     text-decoration:none;color:inherit;
     background:rgba(255,255,255,.4);
@@ -338,7 +338,7 @@
     background:radial-gradient(circle at 30% 8%,#5a1740,#1b0713 72%);
     min-height:320px;
   }
-  #viz{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #viz{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:3;pointer-events:none;opacity:.42}
   .player-ui{
     position:relative;z-index:2;display:flex;flex-direction:column;gap:12px;
     padding:16px;min-height:320px;justify-content:flex-end;
@@ -507,6 +507,7 @@
 <body>
 <div class="wall" id="wall" aria-hidden="true"></div>
 <div class="grain" aria-hidden="true"></div>
+<canvas id="viz" aria-hidden="true"></canvas>
 
 <div class="top">
   <header class="bar glass">
@@ -544,7 +545,6 @@
     <h2>музыка</h2>
     <p class="sub">Свой плеер с визуализатором: выбираешь файлы с компьютера — играют прямо здесь, без YouTube и VPN.</p>
     <div class="player-shell" id="playerShell">
-      <canvas id="viz" aria-hidden="true"></canvas>
       <div class="player-ui">
         <div class="player-top">
           <button class="poster-play" type="button" id="playBtn" aria-label="Играть">
@@ -1010,10 +1010,10 @@
 
     var data = new Uint8Array(analyser.frequencyBinCount);
     analyser.getByteFrequencyData(data);
-    var bars = 44, gap = 3, bw = (w - gap * (bars - 1)) / bars;
+    var bars = Math.max(28, Math.min(96, Math.floor(w / 14))), gap = 3, bw = (w - gap * (bars - 1)) / bars;
     for (var i = 0; i < bars; i++) {
       var v = data[Math.floor(i * data.length / bars)] / 255;
-      var bh = Math.max(3, v * hh * 0.82);
+      var bh = Math.max(3, v * hh * 0.6);
       var x = i * (bw + gap), y = hh - bh;
       var grad = cctx.createLinearGradient(0, y, 0, hh);
       grad.addColorStop(0, "rgba(255,150,205,.95)");
