@@ -14,7 +14,10 @@ from __future__ import annotations
 
 import base64
 import ctypes
+import json
 import os
+import re
+import subprocess
 import sqlite3
 import sys
 import time
@@ -35,7 +38,17 @@ try:
         normalize_credentials,
         open_db,
     )
-    from gigachat_tools import ask_code, ask_slides, ask_table, folder, generate_image, output_dir
+    import files_tool
+    from gigachat_tools import (
+        ask_code,
+        ask_slides,
+        ask_table,
+        bat_dir,
+        code_agent,
+        folder,
+        generate_image,
+        output_dir,
+    )
 except ImportError as exc:
     print(f"Не найден модуль агента (gigachat_agent.py): {exc}")
     raise SystemExit(2)
@@ -50,13 +63,33 @@ HELP = """Команды:
   /temp ЧИСЛО      температура 0.0–1.5
   /reset           очистить текущий чат
   /save ФАЙЛ       сохранить текущий чат в txt
-  /table ОПИСАНИЕ   сделать таблицу xlsx
-  /slides ОПИСАНИЕ  сделать презентацию pptx
-  /image ПРОМПТ     сгенерировать картинку
-  /code [имя.py] ОПИСАНИЕ  написать файл кода
-  /files            открыть папку с файлами
-  /settings         показать папки
-  /setdir ВИД ПУТЬ  папка: work, tables, slides, images
+
+Работа с компьютером:
+  /run КОМАНДА     выполнить в cmd и показать вывод
+  /read ПУТЬ       прочитать файл
+  /write ПУТЬ ТЕКСТ  записать файл
+  /copy ОТКУДА КУДА  скопировать
+  /move ОТКУДА КУДА  переместить
+  /rm ПУТЬ         удалить файл или папку
+  /mkdir ПУТЬ      создать папку
+  /start ПУТЬ      открыть файл или папку
+  /install ПУТЬ    запустить установщик
+  /wallpaper ФАЙЛ  поставить обои рабочего стола
+  /confirm on|off  спрашивать перед удалением и запуском
+
+Задачи:
+  /plan ЗАДАЧА     составить план по шагам и выполнить с процентами
+  /code ОПИСАНИЕ   написать код, запустить, исправить ошибки и запустить снова
+  /bat ОПИСАНИЕ    то же, но .bat-файл (папка «залупа»)
+  /table ОПИСАНИЕ  таблица xlsx
+  /slides ОПИСАНИЕ презентация pptx
+  /image ПРОМПТ    картинка (FLUX)
+
+Настройки:
+  /rule ТЕКСТ      добавить правило поведения; /rule — показать, /rule clear — стереть
+  /files           открыть папку с файлами
+  /settings        показать папки
+  /setdir ВИД ПУТЬ папка: work, tables, slides, images, code
   /key             заменить ключ доступа
   /help            эта справка
   /exit            выход
@@ -252,11 +285,55 @@ class Cli:
             "SELECT role, content FROM messages WHERE chat_id = ? AND content != '' ORDER BY id",
             (self.chat_id,),
         ).fetchall()
-        data = [{"role": "system", "content": self.cfg.system_prompt}]
-        for role, content in rows:
-            if role in ("user", "assistant") and content:
-                data.append({"role": role, "content": content})
-        return data
+        clean = [(role, content) for role, content in rows if role in ("user", "assistant") and content]
+
+        base = self.cfg.system_prompt
+        rules = self._rules_text()
+        if rules:
+            base += "\n\nПравила пользователя, выполняй строго:\n" + rules
+
+        messages = [{"role": "system", "content": base}]
+        total = sum(len(content) for _, content in clean)
+        if total <= 120_000:
+            messages.extend({"role": role, "content": content} for role, content in clean)
+            return messages
+
+        tail: List[Dict[str, str]] = []
+        size = 0
+        cut = len(clean)
+        for idx in range(len(clean) - 1, -1, -1):
+            role, content = clean[idx]
+            if tail and size + len(content) > 84_000:
+                cut = idx + 1
+                break
+            tail.append({"role": role, "content": content})
+            size += len(content)
+        tail.reverse()
+        older = clean[:cut]
+
+        summary = meta_get(self.conn, f"cli_summary_{self.chat_id}")
+        if not summary and older:
+            joined = "\n".join(f"{role}: {content[:600]}" for role, content in older)[:20000]
+            try:
+                summary = self.client.complete(
+                    [
+                        {
+                            "role": "system",
+                            "content": "Сожми переписку в короткое резюме: о чём договорились, что сделано, важные детали и пути. До 200 слов.",
+                        },
+                        {"role": "user", "content": joined},
+                    ]
+                ).strip()
+            except Exception:  # noqa: BLE001
+                summary = ""
+            if summary:
+                meta_set(self.conn, f"cli_summary_{self.chat_id}", summary)
+                self.conn.commit()
+
+        if summary:
+            messages.append({"role": "system", "content": "Раньше в этом чате: " + summary})
+        messages.extend(tail)
+        return messages
 
     def send(self, text: str) -> None:
         if not self.chat_id:
@@ -333,10 +410,222 @@ class Cli:
             print()
             self.say("[прервано]", "dim")
 
+
+    # ---------- файлы и система
+
+    def _confirm(self, question: str) -> bool:
+        if meta_get(self.conn, "cli_confirm") != "1":
+            return True
+        try:
+            answer = input(paint(question + " [y/N] ", "pink", self.ansi)).strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return False
+        return answer in ("y", "yes", "д", "да")
+
+    def _set_wallpaper(self, arg: str) -> None:
+        target = Path(os.path.expandvars(os.path.expanduser(arg.strip().strip('"'))))
+        if not target.exists():
+            self.say("файл не найден", "red")
+            return
+        try:
+            ok = ctypes.windll.user32.SystemParametersInfoW(20, 0, str(target), 3)
+        except Exception as exc:  # noqa: BLE001
+            self.say(f"ошибка: {exc}", "red")
+            return
+        self.say("обои поставлены" if ok else "не получилось поставить обои", "green" if ok else "red")
+
+    def _rules_text(self) -> str:
+        return (meta_get(self.conn, "rules") or "").strip()
+
+    def plan_task(self, task: str) -> None:
+        prompt = (
+            "Составь план выполнения задачи. Верни ТОЛЬКО JSON без markdown: "
+            '{"steps": ["шаг", "шаг"]} — от 3 до 8 конкретных шагов.'
+        )
+        self.say("составляю план…", "dim")
+        try:
+            raw = self.client.complete(
+                [{"role": "system", "content": prompt}, {"role": "user", "content": task}]
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.say(f"[ошибка] {exc}", "red")
+            return
+
+        match = re.search(r"\{.*\}", raw, re.S)
+        steps = []
+        if match:
+            try:
+                steps = json.loads(match.group(0)).get("steps", [])
+            except Exception:  # noqa: BLE001
+                steps = []
+        if not steps:
+            self.say("план не получился, переформулируй задачу", "red")
+            return
+
+        total = len(steps)
+        for idx, step in enumerate(steps, 1):
+            print(paint(f"  [ ] {idx}. {step}", "dim", self.ansi))
+
+        for idx, step in enumerate(steps, 1):
+            percent = int((idx - 1) / total * 100)
+            self.say(f"({percent}%) {step}", "cyan")
+            try:
+                answer = self.client.ask(
+                    self.history() + [{"role": "user", "content": step}],
+                    lambda piece: None,
+                )
+            except Exception as exc:  # noqa: BLE001
+                self.say(f"[ошибка] {exc}", "red")
+                return
+            print(answer.strip()[:4000])
+            print(paint(f"  [x] {int(idx / total * 100)}%", "green", self.ansi))
+        self.say("план выполнен", "green")
+
+    def run_code(self, task: str, ext: str = "") -> None:
+        target = bat_dir(self.conn) if (ext == ".bat" or "bat" in task.lower()) else folder(self.conn, "code")
+        self.say("пишу код, запускаю и проверяю…", "dim")
+        try:
+            path, output, ok, attempts = code_agent(
+                self.client, task, target, 3, lambda msg: self.say("  " + msg, "dim"), ext=ext
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.say(f"[ошибка] {type(exc).__name__}: {exc}", "red")
+            return
+        self.say(f"файл: {path}", "green")
+        self.say(
+            f"попыток: {attempts + 1} · {'работает' if ok else 'есть ошибки'}",
+            "green" if ok else "red",
+        )
+        if output:
+            print(output.strip()[:4000])
+
+    def extra_command(self, cmd: str, arg: str):
+        """Новые команды. None — не моя, обрабатывай дальше."""
+        if cmd in ("read", "cat"):
+            if not arg:
+                self.say("формат: /read путь", "dim")
+                return True
+            print(files_tool.read_file(arg))
+            return True
+
+        if cmd == "write":
+            parts = arg.split(" ", 1)
+            if len(parts) != 2:
+                self.say("формат: /write путь текст", "dim")
+                return True
+            if not self._confirm(f"записать в {parts[0]}?"):
+                self.say("отменено", "dim")
+                return True
+            print(files_tool.write_file(parts[0], parts[1]))
+            return True
+
+        if cmd in ("copy", "move"):
+            parts = arg.split(" ", 1)
+            if len(parts) != 2:
+                self.say(f"формат: /{cmd} откуда куда", "dim")
+                return True
+            if cmd == "move" and not self._confirm(f"переместить {parts[0]} → {parts[1]}?"):
+                self.say("отменено", "dim")
+                return True
+            func = files_tool.copy_item if cmd == "copy" else files_tool.move_item
+            print(func(parts[0], parts[1]))
+            return True
+
+        if cmd == "rm":
+            if not arg:
+                self.say("формат: /rm путь", "dim")
+                return True
+            if not self._confirm(f"удалить {arg}?"):
+                self.say("отменено", "dim")
+                return True
+            print(files_tool.delete_item(arg))
+            return True
+
+        if cmd == "mkdir":
+            print(files_tool.make_dir(arg))
+            return True
+
+        if cmd == "start":
+            print(files_tool.install(arg))
+            return True
+
+        if cmd == "install":
+            if not self._confirm(f"запустить установщик {arg}?"):
+                self.say("отменено", "dim")
+                return True
+            print(files_tool.install(arg))
+            return True
+
+        if cmd == "run":
+            if not arg:
+                self.say("формат: /run команда", "dim")
+                return True
+            if not self._confirm(f"выполнить: {arg}?"):
+                self.say("отменено", "dim")
+                return True
+            print(files_tool.run_shell(arg))
+            return True
+
+        if cmd == "wallpaper":
+            if not arg:
+                self.say("формат: /wallpaper C:\\путь\\картинка.jpg", "dim")
+                return True
+            self._set_wallpaper(arg)
+            return True
+
+        if cmd == "rule":
+            if not arg:
+                rules = self._rules_text()
+                self.say(rules or "правил нет", "dim")
+                return True
+            if arg.lower() in ("clear", "очистить", "сброс"):
+                meta_set(self.conn, "rules", "")
+                self.conn.commit()
+                self.say("правила стёрты", "dim")
+                return True
+            rules = (self._rules_text() + "\n" + arg).strip()
+            meta_set(self.conn, "rules", rules)
+            self.conn.commit()
+            self.say("правило добавлено", "green")
+            return True
+
+        if cmd == "rules":
+            self.say(self._rules_text() or "правил нет", "dim")
+            return True
+
+        if cmd == "confirm":
+            value = arg.lower()
+            on = value not in ("off", "0", "нет", "no", "выкл")
+            meta_set(self.conn, "cli_confirm", "1" if on else "0")
+            self.conn.commit()
+            self.say("спрашивать: да" if on else "спрашивать: нет, выполняю сразу", "green")
+            return True
+
+        if cmd == "plan":
+            if not arg:
+                self.say("формат: /plan задача", "dim")
+                return True
+            self.plan_task(arg)
+            return True
+
+        if cmd in ("code", "bat"):
+            if not arg:
+                self.say(f"формат: /{cmd} описание", "dim")
+                return True
+            self.run_code(arg, ".bat" if cmd == "bat" else "")
+            return True
+
+        return None
+
     def command(self, line: str) -> bool:
         cmd, _, arg = line[1:].partition(" ")
         cmd = cmd.lower()
         arg = arg.strip()
+
+        handled = self.extra_command(cmd, arg)
+        if handled is not None:
+            return handled
 
         if cmd in ("exit", "quit", "q"):
             return False
@@ -507,7 +796,7 @@ class Cli:
         return True
 
     def run(self) -> None:
-        self.say("GIGACHAT-AGENT // cmd", "bold")
+        self.say("GIGACHAT-AGENT // cmd · v3.0", "bold")
         self.say(f"модель: {self.cfg.model} · база: {os.path.basename(str(config_dir()))}", "dim")
         self.say("/chats — история, /help — команды, /exit — выход", "dim")
         print()

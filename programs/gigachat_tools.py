@@ -739,6 +739,26 @@ def _trim_to_compilable(lines: list, limit: int = 80) -> list:
     return lines
 
 
+MARKUP_START = re.compile(
+    r"^(<|\{|//|/\*|import |const |let |var |function |class |package |#include|def |from |#|<!--)",
+)
+
+
+def _trim_prose(lines: list, limit: int = 40) -> list:
+    """Срезает вступление у html/css/js/bat: оставляет строки от первого кода."""
+    lines = list(lines)
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    for _ in range(limit):
+        if not lines:
+            return lines
+        first = lines[0].strip()
+        if MARKUP_START.match(first) or re.search(r"[=({;<>@]", first) or not _is_prose(lines[0]):
+            return lines
+        lines.pop(0)
+    return lines
+
+
 def sanitize_code(text: str, suffix: str = ".py") -> str:
     """Оставляет в ответе модели только код, выкидывая вступление и markdown."""
     body = clean_model_text(text or "")
@@ -757,7 +777,7 @@ def sanitize_code(text: str, suffix: str = ".py") -> str:
     else:
         lines = _trim_prose(lines)
 
-    code = "\n".join(lines).rstrip()
+    code = "\n".join(lines).strip("\n")
     return code + "\n" if code.strip() else ""
 
 
@@ -847,11 +867,14 @@ def code_agent(
     target_dir: Path,
     max_fix: int = 3,
     progress=None,
+    ext: str = "",
 ) -> tuple:
     """Пишет код, запускает его и исправляет ошибки по тексту вывода."""
     notify = progress or (lambda message: None)
     low = description.lower()
-    if "html" in low or "сайт" in low or "страниц" in low:
+    if ext:
+        suffix = ext if ext.startswith(".") else "." + ext
+    elif "html" in low or "сайт" in low or "страниц" in low:
         suffix = ".html"
     elif "javascript" in low or "js" in low.split():
         suffix = ".js"
@@ -864,8 +887,25 @@ def code_agent(
     target_dir.mkdir(parents=True, exist_ok=True)
     path = target_dir / f"{_stamp()}-{_code_name(description)}{suffix}"
 
+    if suffix == ".bat":
+        description = "Создай рабочий .bat-файл для Windows: только команды cmd, без Python. " + description
     notify("пишу код…")
     ask_code(client, description, path)
+
+    if suffix == ".bat":
+        current = path.read_text(encoding="utf-8", errors="replace")
+        looks_python = ("#!/usr/bin/env python" in current) or current.lstrip().startswith(("import ", "from ", "print("))
+        has_cmd = re.search(r"@echo|\becho\b|\bset\b|\bif\b|\bgoto\b|\bstart\b|\bcall\b", current, re.I)
+        if looks_python or not has_cmd:
+            fixed = client.complete(
+                [
+                    {"role": "system", "content": "Пиши только командные .bat-файлы для Windows. Никакого Python, никаких пояснений."},
+                    {"role": "user", "content": description},
+                ]
+            )
+            batch = sanitize_code(clean_model_text(fixed), ".bat")
+            if batch.strip():
+                path.write_text(batch, encoding="utf-8")
 
     attempts = 0
     output = ""
