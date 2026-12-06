@@ -24,6 +24,72 @@ BAR = 90
 USER32 = ctypes.windll.user32
 
 
+
+STATE_FILE = APP_DIR / "state.json"
+
+
+def load_state() -> dict:
+    try:
+        if STATE_FILE.exists():
+            return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    return {}
+
+
+def save_state(data: dict) -> None:
+    try:
+        APP_DIR.mkdir(parents=True, exist_ok=True)
+        STATE_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def exe_path() -> str:
+    return sys.executable if getattr(sys, "frozen", False) else f'"{sys.executable}" "{Path(__file__).resolve()}"'
+
+
+def autostart_entry(action: str) -> None:
+    import winreg
+
+    key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_ALL_ACCESS) as key:
+        if action == "set":
+            winreg.SetValueEx(key, "AnimeShell", 0, winreg.REG_SZ, exe_path() + " --autostart")
+        else:
+            try:
+                winreg.DeleteValue(key, "AnimeShell")
+            except OSError:
+                pass
+
+
+def is_autostart() -> bool:
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as key:
+            winreg.QueryValueEx(key, "AnimeShell")
+            return True
+    except OSError:
+        return False
+
+
+def restore_shortcut() -> Path:
+    """Ярлык «Вернуть Windows» на рабочем столе — страховка."""
+    desk = Path.home() / "Desktop" / "Вернуть Windows.bat"
+    try:
+        desk.write_text(
+            "reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\" "
+            "/v Shell /t REG_SZ /d explorer.exe /f\r\n"
+            "start explorer.exe\r\n"
+            "pause\r\n",
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+    return desk
+
+
 def load_config() -> dict:
     data = {"accent": "#ff5fa2", "accent2": "#b45cff", "opacity": 0.92,
             "blur": True, "height": BAR, "animations": True, "icons": True}
@@ -116,6 +182,62 @@ class Api:
         self.apps_cache = None
         self.dock = None
         self.menu = None
+        self.prompt = None
+
+
+    def make_default(self) -> bool:
+        """Ставит AnimeShell вместо проводника через Winlogon, с ярлыком отката."""
+        target = sys.executable if getattr(sys, "frozen", False) else str(Path(__file__).resolve())
+        script = APP_DIR / "set-shell.ps1"
+        APP_DIR.mkdir(parents=True, exist_ok=True)
+        script.write_text(
+            "$w = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon'\n"
+            "$cur = (Get-ItemProperty $w).Shell\n"
+            "New-Item -ItemType Directory -Force -Path \"$env:APPDATA\\AnimeShell\" | Out-Null\n"
+            "Set-Content -Path \"$env:APPDATA\\AnimeShell\\previous-shell.txt\" -Value $cur\n"
+            f"Set-ItemProperty -Path $w -Name Shell -Value '{target}' -Force\n",
+            encoding="utf-8",
+        )
+        try:
+            restore_shortcut()
+            subprocess.run(
+                ["powershell", "-NoProfile", "-Command",
+                 f"Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','{script}' -Wait"],
+                creationflags=0x08000000,
+            )
+            state = load_state()
+            state["default"] = True
+            state["offered"] = True
+            save_state(state)
+            return True
+        except Exception:
+            return False
+
+    def set_autostart(self, enabled: bool) -> bool:
+        try:
+            autostart_entry("set" if enabled else "delete")
+            state = load_state()
+            state["autostart"] = bool(enabled)
+            state["offered"] = True
+            save_state(state)
+            return True
+        except Exception:
+            return False
+
+    def dismiss_prompt(self) -> bool:
+        state = load_state()
+        state["offered"] = True
+        save_state(state)
+        return True
+
+    def close_prompt(self, message: str) -> None:
+        try:
+            if message:
+                pass
+            if self.prompt is not None:
+                self.prompt.hide()
+        except Exception:
+            pass
 
     def apps(self) -> list:
         if self.apps_cache is None:
@@ -218,6 +340,14 @@ def main() -> int:
     )
 
     # окна создаются сразу в нужных координатах; Win32-перестановка не нужна
+    state = load_state()
+    if not state.get("offered"):
+        api.prompt = webview.create_window(
+            "AnimeShell Setup", url=ui("prompt.html"), js_api=api,
+            width=520, height=330, x=70, y=90,
+            frameless=True, easy_drag=False, background_color="#1b0c17",
+        )
+
     webview.start(gui="edgechromium", debug=False)
     return 0
 
