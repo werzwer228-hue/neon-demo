@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="color-scheme" content="dark">
+<title>GigaChat Agent</title>
+<style>
+:root{
+  --pink:#ff8fd2; --pink2:#ff5fae; --ink:#f7e9f3; --dim:#b9a2b2;
+  --glass:rgba(255,255,255,.07); --line:rgba(255,255,255,.16);
+  --r:22px; --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{
+  font:15px/1.45 -apple-system,"Segoe UI",Roboto,sans-serif;
+  color:var(--ink);background:#12060f;overflow:hidden;
+}
+#bg{position:fixed;inset:-20%;z-index:-2;
+  background:
+    radial-gradient(55% 40% at 18% 12%,rgba(255,95,174,.55),transparent 70%),
+    radial-gradient(50% 45% at 88% 22%,rgba(122,80,255,.42),transparent 72%),
+    radial-gradient(60% 45% at 50% 100%,rgba(255,64,140,.35),transparent 70%),
+    linear-gradient(160deg,#1b0716,#2a0b22 45%,#12060f);
+  filter:blur(18px) saturate(140%);animation:drift 18s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translate3d(-2%,-1%,0) scale(1.04)}to{transform:translate3d(2%,2%,0) scale(1.1)}}
+#grain{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;
+  background-image:radial-gradient(rgba(255,255,255,.08) 1px,transparent 1px);
+  background-size:3px 3px}
+
+header{position:sticky;top:0;z-index:5;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;
+  display:flex;align-items:center;gap:10px;
+  background:linear-gradient(180deg,rgba(20,7,17,.86),rgba(20,7,17,.35));
+  backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);
+  border-bottom:1px solid var(--line)}
+.logo{width:34px;height:34px;border-radius:12px;flex:0 0 auto;
+  background:radial-gradient(circle at 30% 25%,#ffd0e9,#ff5fae 55%,#7a2bff);
+  box-shadow:0 0 18px rgba(255,95,174,.55),inset 0 1px 0 rgba(255,255,255,.6)}
+.title{font-weight:700;letter-spacing:.2px}
+.sub{font-size:11px;color:var(--dim);margin-top:-2px}
+.status{margin-left:auto;font-size:11px;color:var(--dim);display:flex;align-items:center;gap:6px}
+.dot{width:7px;height:7px;border-radius:50%;background:#ff5fae;box-shadow:0 0 10px #ff5fae}
+.dot.busy{animation:pulse .9s infinite}
+@keyframes pulse{50%{opacity:.25}}
+
+main{position:absolute;top:0;bottom:0;left:0;right:0;display:flex;flex-direction:column}
+#feed{flex:1;overflow-y:auto;padding:78px 14px calc(96px + var(--safe-b));
+  -webkit-overflow-scrolling:touch;scroll-behavior:smooth}
+.msg{max-width:92%;margin:0 0 12px;padding:12px 14px;border-radius:20px;
+  background:var(--glass);border:1px solid var(--line);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  box-shadow:0 8px 26px rgba(0,0,0,.25);animation:in .35s cubic-bezier(.22,1,.36,1);white-space:pre-wrap;word-wrap:break-word}
+@keyframes in{from{opacity:0;transform:translateY(12px) scale(.98)}}
+.msg.user{margin-left:auto;background:linear-gradient(140deg,rgba(255,95,174,.45),rgba(122,43,255,.32));
+  border-color:rgba(255,160,210,.45)}
+.msg.err{border-color:rgba(255,90,90,.5);background:rgba(120,20,30,.35);color:#ffd9d9}
+.msg code{background:rgba(0,0,0,.35);padding:2px 6px;border-radius:7px;font-size:13px}
+.msg pre{margin:10px 0 0;padding:12px;border-radius:14px;overflow:auto;
+  background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.12);font-size:12.5px}
+.filecard{margin-top:10px;display:flex;align-items:center;gap:8px;font-size:13px}
+.btn{appearance:none;border:1px solid var(--line);background:rgba(255,255,255,.09);
+  color:var(--ink);padding:8px 12px;border-radius:12px;font-size:13px;font-weight:600}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:linear-gradient(140deg,#ff5fae,#a13cff);border-color:transparent;box-shadow:0 8px 20px rgba(255,95,174,.35)}
+.msg img{max-width:100%;border-radius:12px;display:block;margin-top:8px}
+
+.composer{position:absolute;left:0;right:0;bottom:0;z-index:6;
+  padding:10px 12px calc(10px + var(--safe-b));
+  background:linear-gradient(0deg,rgba(18,6,15,.95),rgba(18,6,15,.5));
+  backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+  border-top:1px solid var(--line);display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;resize:none;min-height:46px;max-height:132px;padding:12px 14px;border-radius:16px;
+  border:1px solid var(--line);background:rgba(255,255,255,.08);color:var(--ink);
+  font:inherit;outline:none}
+textarea::placeholder{color:#9d869a}
+.send{width:50px;height:50px;border-radius:16px;border:none;flex:0 0 auto;
+  background:linear-gradient(140deg,#ff8fd2,#a13cff);color:#1a0512;font-size:20px;font-weight:800;
+  box-shadow:0 10px 24px rgba(255,95,174,.4)}
+.send:active{transform:scale(.94)}
+.send.stop{background:linear-gradient(140deg,#ff6b6b,#c22)}
+.sugg{display:flex;gap:8px;overflow-x:auto;padding:0 14px 10px;scrollbar-width:none}
+.sugg::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;font-size:12.5px;padding:8px 12px;border-radius:999px;border:1px solid var(--line);
+  background:rgba(255,255,255,.07);color:#f0dcea}
+
+nav{display:none}
+.page{padding:80px 14px calc(28px + var(--safe-b));overflow-y:auto;height:100%}
+h2{font-size:16px;margin:0 0 12px;font-weight:700}
+.row{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;
+  background:var(--glass);border:1px solid var(--line);margin-bottom:10px}
+.row .meta{flex:1;min-width:0}
+.row .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .date{font-size:11.5px;color:var(--dim)}
+label.f{display:block;font-size:12px;color:var(--dim);margin:14px 0 6px}
+input,select{width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--line);
+  background:rgba(255,255,255,.08);color:var(--ink);font:inherit;outline:none}
+.tabs{position:fixed;bottom:0;left:0;right:0;z-index:8;display:flex;gap:6px;
+  padding:8px 12px calc(8px + var(--safe-b));border-top:1px solid var(--line);
+  background:rgba(16,5,13,.9);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+.tab{flex:1;text-align:center;padding:10px 4px;border-radius:14px;font-size:11.5px;color:var(--dim);font-weight:600}
+.tab.on{background:linear-gradient(140deg,rgba(255,95,174,.3),rgba(122,43,255,.25));color:#fff}
+.tab i{display:block;font-style:normal;font-size:17px;line-height:1.2}
+.hidden{display:none!important}
+.modal{position:fixed;inset:0;z-index:20;background:rgba(8,3,7,.75);backdrop-filter:blur(8px);display:flex;align-items:flex-end}
+.sheet{width:100%;max-height:82%;overflow:auto;background:#1c0817;border-radius:22px 22px 0 0;
+  border-top:1px solid var(--line);padding:18px 16px calc(18px + var(--safe-b))}
+.sheet pre{white-space:pre-wrap;font-size:12.5px;color:#e8d6e2}
+.empty{color:var(--dim);text-align:center;padding:30px 10px;font-size:13.5px}
+</style>
+</head>
+<body>
+<div id="bg"></div><div id="grain"></div>
+
+<header>
+  <div class="logo"></div>
+  <div>
+    <div class="title">GigaChat Agent</div>
+    <div class="sub" id="modelLabel">GigaChat</div>
+  </div>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">готов</span></div>
+</header>
+
+<main>
+  <section id="page-chat">
+    <div id="feed"></div>
+    <div class="sugg" id="sugg">
+      <button class="chip" data-q="напиши скрипт на python, который сортирует файлы по папкам">скрипт на python</button>
+      <button class="chip" data-q="нарисуй закат на море, пальмы, тёплый свет">нарисуй картинку</button>
+      <button class="chip" data-q="сделай таблицу расходов за месяц и сохрани в csv">таблица в csv</button>
+      <button class="chip" data-q="объясни, как работает HTTPS, простыми словами">объясни простыми словами</button>
+    </div>
+    <div class="composer">
+      <textarea id="input" rows="1" placeholder="Напиши задачу…"></textarea>
+      <button class="send" id="send">↑</button>
+    </div>
+  </section>
+
+  <section id="page-files" class="page hidden">
+    <h2>Файлы приложения</h2>
+    <div id="fileList"></div>
+  </section>
+
+  <section id="page-settings" class="page hidden">
+    <h2>Настройки</h2>
+    <label class="f">Модель</label>
+    <select id="model">
+      <option>GigaChat</option>
+      <option>GigaChat-Pro</option>
+      <option>GigaChat-Max</option>
+    </select>
+    <label class="f">Ключ авторизации (вшит по умолчанию, менять не нужно)</label>
+    <input id="key" type="password" placeholder="base64 ключ из GigaChat Studio">
+    <div class="row" style="margin-top:16px">
+      <div class="meta"><div class="name">Сбросить токен</div><div class="date">если сервер отвечает 401</div></div>
+      <button class="btn" id="resetToken">Сбросить</button>
+    </div>
+    <div class="row">
+      <div class="meta"><div class="name">Очистить чат</div><div class="date">история на этом устройстве</div></div>
+      <button class="btn" id="clearChat">Очистить</button>
+    </div>
+    <p class="empty" style="text-align:left;padding:14px 4px">Приложение работает напрямую с GigaChat API. Файлы сохраняются в папке приложения; кнопка «Поделиться» отправляет их в другие программы.</p>
+  </section>
+</main>
+
+<div class="tabs">
+  <div class="tab on" data-tab="chat"><i>💬</i>Чат</div>
+  <div class="tab" data-tab="files"><i>🗂</i>Файлы</div>
+  <div class="tab" data-tab="settings"><i>⚙️</i>Настройки</div>
+</div>
+
+<script>
+const A = window.Android || null;
+const $ = s => document.querySelector(s);
+const feed = $('#feed');
+let history = [];
+let busy = false;
+let cbSeq = 0;
+const cbs = {};
+
+function el(tag, cls, text){const e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e;}
+
+function saveHistory(){
+  try{ localStorage.setItem('chat', JSON.stringify(history.slice(-80))); }catch(e){}
+}
+function loadHistory(){
+  try{ history = JSON.parse(localStorage.getItem('chat')||'[]'); }catch(e){ history=[]; }
+}
+
+const SYS = "Ты ИИ-агент в Android-приложении. Отвечай по-русски, кратко и по делу, без воды и без фраз вроде 'я не могу'. "
+ + "Ты умеешь писать код и создавать файлы: если пользователь просит файл, таблицу, скрипт или документ, верни его целиком в блоке кода, "
+ + "и в первой строке блока укажи имя файла в виде: ```python filename=sort.py. Пользователь сохранит блок кнопкой. "
+ + "Если просят картинку — скажи, что рисуешь, и не пиши код. Не притворяйся, что у тебя есть доступ к системным командам Android.";
+
+function render(text, role){
+  const m = el('div','msg'+(role==='user'?' user':''));
+  const parts = splitFences(text);
+  parts.forEach(p=>{
+    if(p.type==='code'){
+      const pre = el('pre'); pre.textContent = p.code;
+      m.appendChild(pre);
+      if(p.filename){
+        const bar = el('div','filecard');
+        const b = el('button','btn','Сохранить ' + p.filename);
+        b.onclick = () => saveFile(p.filename, p.code, b);
+        bar.appendChild(b); m.appendChild(bar);
+      }
+    } else if(p.type==='text'){
+      m.appendChild(document.createTextNode(p.text));
+    } else if(p.type==='img'){
+      const img = el('img'); img.src = p.src; m.appendChild(img);
+      const bar = el('div','filecard');
+      const b = el('button','btn','Сохранить картинку');
+      b.onclick = () => saveImage(p.src, b);
+      bar.appendChild(b); m.appendChild(bar);
+    }
+  });
+  feed.appendChild(m);
+  feed.scrollTop = feed.scrollHeight;
+  return m;
+}
+
+function splitFences(text){
+  const out=[]; const re=/```([a-zA-Z0-9_+-]*)?[ \t]*(?:filename=([^\s`]+))?\n([\s\S]*?)```/g;
+  let last=0, m;
+  while((m=re.exec(text))){
+    if(m.index>last) out.push({type:'text',text:text.slice(last,m.index)});
+    out.push({type:'code',lang:m[1]||'',filename:m[2]||'',code:m[3].replace(/\s+$/,'')});
+    last = re.lastIndex;
+  }
+  if(last<text.length) out.push({type:'text',text:text.slice(last)});
+  return out;
+}
+
+function saveFile(name, content, btn){
+  if(!A) return;
+  const b64 = btoa(unescape(encodeURIComponent(content)));
+  const res = JSON.parse(A.saveBase64(name, b64));
+  if(res.ok){ btn.textContent='Сохранено: '+res.name; btn.disabled=true; btn.classList.add('primary'); toast('Файл сохранён'); }
+  else { btn.textContent='Ошибка: '+res.error; }
+}
+function saveImage(src, btn){
+  if(!A) return;
+  const b64 = src.split(',')[1] || '';
+  const stamp = new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
+  const res = JSON.parse(A.saveBase64('image-'+stamp+'.jpg', b64));
+  btn.textContent = res.ok ? 'Сохранено: '+res.name : 'Ошибка: '+res.error;
+  if(res.ok) btn.disabled = true;
+}
+
+function send(){
+  if(busy) return;
+  const text = $('#input').value.trim();
+  if(!text) return;
+  $('#input').value=''; $('#input').style.height='auto';
+  history.push({role:'user', content:text});
+  render(text,'user'); saveHistory();
+  if(/^(нарисуй|нарисуйте|сгенерируй картинку|сделай картинку|generate (an )?image|draw )/i.test(text) || /нарисуй|картинк[ауи]|изображени/i.test(text)){
+    drawImage(text);
+    return;
+  }
+  askModel();
+}
+
+function askModel(){
+  if(!A){ render('Нет доступа к системному мосту. Открой приложение заново.','err'); return; }
+  setBusy(true,'думаю…');
+  const payload = {messages:[{role:'system',content:SYS}, ...history.slice(-24)]};
+  const id = 'cb'+(++cbSeq);
+  cbs[id] = (json)=>{
+    setBusy(false,'готов');
+    if(!json.ok){ render('Ошибка: '+(json.error||'неизвестно'),'err'); return; }
+    history.push({role:'assistant',content:json.data});
+    saveHistory(); render(json.data,'assistant');
+  };
+  A.chat(JSON.stringify(payload), id);
+}
+
+function drawImage(prompt){
+  if(!A){ return; }
+  setBusy(true,'рисую…');
+  const id='cb'+(++cbSeq);
+  cbs[id]=(json)=>{
+    setBusy(false,'готов');
+    if(!json.ok){ render('Картинка не получилась: '+(json.error||'сервис недоступен')+'\nПопробуй ещё раз или переформулируй.','err'); return; }
+    const src='data:image/jpeg;base64,'+json.data;
+    history.push({role:'assistant',content:'Картинка по запросу: '+prompt});
+    saveHistory();
+    render('Картинка готова.\n\n![image]','assistant');
+    const last = feed.lastElementChild;
+    last.innerHTML='';
+    const img=el('img'); img.src=src; last.appendChild(img);
+    const bar=el('div','filecard'); const b=el('button','btn','Сохранить картинку');
+    b.onclick=()=>saveImage(src,b); bar.appendChild(b); last.appendChild(bar);
+    feed.scrollTop=feed.scrollHeight;
+  };
+  A.image(prompt,id);
+}
+
+function setBusy(v,label){
+  busy=v;
+  $('#dot').classList.toggle('busy',v);
+  $('#statusText').textContent=label||'готов';
+  const b=$('#send');
+  b.classList.toggle('stop',v);
+  b.textContent=v?'■':'↑';
+}
+
+window.__native = function(id, jsonStr){
+  const fn = cbs[id];
+  if(!fn) return;
+  delete cbs[id];
+  try{ fn(JSON.parse(jsonStr)); }catch(e){ console.error(e); }
+};
+
+$('#send').onclick = ()=> busy ? (A && A.stop(), setBusy(false,'остановлено')) : send();
+$('#input').addEventListener('input', e=>{ e.target.style.height='auto'; e.target.style.height=Math.min(132,e.target.scrollHeight)+'px'; });
+$('#input').addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
+document.querySelectorAll('.chip').forEach(c=> c.onclick = ()=>{ $('#input').value=c.dataset.q; send(); });
+
+function switchTab(name){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.tab===name));
+  ['chat','files','settings'].forEach(n=> $('#page-'+n).classList.toggle('hidden', n!==name));
+  $('.composer').classList.toggle('hidden', name!=='chat');
+  if(name==='files') renderFiles();
+  if(name==='settings') loadSettings();
+}
+document.querySelectorAll('.tab').forEach(t=> t.onclick=()=>switchTab(t.dataset.tab));
+
+function fmtSize(n){ return n>1048576 ? (n/1048576).toFixed(1)+' МБ' : n>1024 ? Math.round(n/1024)+' КБ' : n+' Б'; }
+function renderFiles(){
+  const box=$('#fileList'); box.innerHTML='';
+  if(!A) return;
+  const list=JSON.parse(A.listFiles()||'[]');
+  if(!list.length){ box.appendChild(el('div','empty','Пока пусто. Сгенерируй файл в чате — он появится здесь.')); return; }
+  list.forEach(f=>{
+    const row=el('div','row');
+    const meta=el('div','meta');
+    meta.appendChild(el('div','name',f.name));
+    meta.appendChild(el('div','date',fmtSize(f.size)+' · '+new Date(f.time).toLocaleString('ru-RU')));
+    row.appendChild(meta);
+    const open=el('button','btn','Открыть'); open.onclick=()=>openFile(f.name);
+    const share=el('button','btn','↗'); share.onclick=()=>A.share(f.name);
+    const del=el('button','btn','✕'); del.onclick=()=>{ if(confirm('Удалить '+f.name+'?')){ A.deleteFile(f.name); renderFiles(); } };
+    row.appendChild(open); row.appendChild(share); row.appendChild(del);
+    box.appendChild(row);
+  });
+}
+function openFile(name){
+  const text=A.readText(name);
+  const m=el('div','modal');
+  const sh=el('div','sheet');
+  sh.appendChild(el('h2',null,name));
+  const pre=el('pre'); pre.textContent=text||'Пусто или файл не текстовый.';
+  sh.appendChild(pre);
+  const bar=el('div','filecard');
+  const close=el('button','btn primary','Закрыть'); close.onclick=()=>m.remove();
+  const share=el('button','btn','Поделиться'); share.onclick=()=>A.share(name);
+  bar.appendChild(close); bar.appendChild(share); sh.appendChild(bar);
+  m.appendChild(sh); m.onclick=(e)=>{ if(e.target===m) m.remove(); };
+  document.body.appendChild(m);
+}
+
+function loadSettings(){
+  if(!A) return;
+  $('#model').value = A.getSetting('model','GigaChat');
+  $('#modelLabel').textContent = $('#model').value;
+  $('#key').value = A.getSetting('key','');
+  $('#key').placeholder = 'вшитый ключ используется по умолчанию';
+}
+$('#model').onchange = e => { A.setSetting('model', e.target.value); $('#modelLabel').textContent=e.target.value; };
+$('#key').onchange = e => { A.setSetting('key', e.target.value.trim()); A.resetToken(); toast('Ключ сохранён'); };
+$('#resetToken').onclick = ()=>{ A.resetToken(); toast('Токен сброшен'); };
+$('#clearChat').onclick = ()=>{ if(confirm('Очистить историю чата?')){ history=[]; saveHistory(); feed.innerHTML=''; toast('История очищена'); } };
+
+let toastEl=null, toastT=null;
+function toast(t){
+  if(toastEl) toastEl.remove();
+  toastEl=el('div','btn',''); toastEl.textContent=t;
+  Object.assign(toastEl.style,{position:'fixed',left:'50%',bottom:'calc(96px + var(--safe-b))',transform:'translateX(-50%)',zIndex:30,background:'rgba(40,10,32,.95)'});
+  document.body.appendChild(toastEl);
+  clearTimeout(toastT); toastT=setTimeout(()=>{ if(toastEl) toastEl.remove(); },1900);
+}
+
+window.__back = function(){
+  if(document.querySelector('.modal')){ document.querySelector('.modal').remove(); return true; }
+  if(!$('#page-chat').classList.contains('hidden')) return false;
+  switchTab('chat'); return true;
+};
+
+loadHistory();
+history.filter(m=>m.role!=='system').forEach(m=> render(m.content, m.role));
+if(!history.length){
+  render('Привет. Я агент GigaChat прямо в телефоне: отвечу на вопрос, напишу код и файл, нарисую картинку.\n\nСкажи «нарисуй…» для картинки или попроси файл — получишь блок кода с кнопкой «Сохранить».','assistant');
+}
+loadSettings();
+</script>
+</body>
+</html>
