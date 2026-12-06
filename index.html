@@ -303,6 +303,34 @@
   .yt-box iframe{display:block;width:100%;aspect-ratio:16/9;border:0}
   .yt-row{display:flex;gap:8px;flex-wrap:wrap}
   .yt-row .mini{text-decoration:none;display:inline-flex;align-items:center}
+  .player-shell{
+    position:relative;aspect-ratio:16/9;border-radius:20px;overflow:hidden;
+    border:1px solid rgba(255,255,255,.7);
+    background:linear-gradient(160deg,#3a0f2a,#140610);
+    box-shadow:0 26px 50px -30px rgba(120,20,80,.7), inset 0 1px 0 rgba(255,255,255,.4);
+  }
+  .player-shell iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .player-poster{
+    position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:8px;border:0;cursor:pointer;color:#fff;text-align:center;padding:16px;
+    background:
+      radial-gradient(circle at 28% 18%,rgba(255,142,196,.6),transparent 55%),
+      radial-gradient(circle at 78% 82%,rgba(122,42,85,.75),transparent 60%),
+      linear-gradient(160deg,rgba(226,84,155,.35),rgba(20,6,16,.9));
+    -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);
+    transition:opacity .3s var(--ease);
+  }
+  .player-shell.playing .player-poster{opacity:0;pointer-events:none}
+  .poster-play{
+    width:76px;height:76px;border-radius:50%;display:grid;place-items:center;
+    background:linear-gradient(140deg,#ff8ec4,#e2549b);
+    box-shadow:0 18px 34px -14px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.6);
+    transition:transform .22s var(--ease);
+  }
+  .player-poster:hover .poster-play{transform:scale(1.07)}
+  .poster-play svg{width:28px;height:28px;fill:#fff;margin-left:3px}
+  .poster-title{font-size:19px;font-weight:800;letter-spacing:.01em}
+  .poster-sub{font-size:12.5px;opacity:.85}
   .note{margin:0;font-size:12.5px;line-height:1.55;color:#6b2444}
 
   .mini{
@@ -459,7 +487,7 @@
   <section class="card hero glass" id="top">
     <span class="eyebrow"><i aria-hidden="true"></i>сборки · виджеты · ядро · игры</span>
     <h1>программы</h1>
-    <p class="lede">Всё, что я сделал, лежит здесь. Прямые ссылки, без регистраций. Музыка внутри страницы — синтезатор: ни одного файла.</p>
+    <p class="lede">Всё, что я сделал, лежит здесь. Прямые ссылки, без регистраций. Музыка — сборник в плеере: включается прямо на странице.</p>
     <div class="cta">
       <a class="pill solid" href="#programs">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>
@@ -507,32 +535,18 @@
 
   <section class="card glass music-card" id="music">
     <h2>музыка</h2>
-    <p class="sub">Два лупа, которые собираются прямо в браузере: ночной «Неон» и летний «Лето».</p>
-    <div class="music-main">
-      <button class="play" type="button" id="playBtn" aria-pressed="false" aria-label="Включить музыку">
-        <svg viewBox="0 0 24 24" aria-hidden="true" id="playIcon"><path d="M8 5v14l11-7z"/></svg>
-      </button>
-      <div class="info">
-        <div class="t" id="trackTitle">синтезатор</div>
-        <div class="m" id="trackMeta">аккорды, бас и арпеджио · 92 bpm</div>
-      </div>
-      <span class="eq" id="eqPanel" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-    </div>
-    <div class="track-switch" role="group" aria-label="Треки">
-      <button class="mini" type="button" data-track="neon" aria-pressed="true">Неон</button>
-      <button class="mini" type="button" data-track="summer" aria-pressed="false">Лето</button>
-    </div>
-    <div class="yt-box" id="ytBox" hidden>
-      <iframe id="ytFrame" title="Сборник на YouTube"
+    <p class="sub">Сборник в плеере: грузится в фоне, включается по нажатию — без перехода на YouTube.</p>
+    <div class="player-shell" id="playerShell">
+      <iframe id="ytFrame" title="Сборник"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowfullscreen loading="lazy"></iframe>
+              allowfullscreen></iframe>
+      <button class="player-poster" type="button" id="playerPoster" aria-label="Включить сборник">
+        <span class="poster-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+        <span class="poster-title">сборник</span>
+        <span class="poster-sub">нажми, чтобы включить</span>
+      </button>
     </div>
-    <div class="yt-row">
-      <button class="mini" type="button" id="ytBtn" data-src="https://www.youtube.com/embed/m1FHksCn4bA?list=PLdK9-zv24SeooSgoUGbTd8QIV-D62OTeU&autoplay=1">включить сборник</button>
-      <a class="mini" href="https://www.youtube.com/playlist?list=PLdK9-zv24SeooSgoUGbTd8QIV-D62OTeU" target="_blank" rel="noopener">открыть на YouTube</a>
-    </div>
-
-    <p class="note">Звук собирается осцилляторами Web Audio: ни одной загрузки, ни одного файла. «Лето» — мажорный луп на 108 bpm с мелодией, клэпом и шейкером. Ниже можно включить сборник прямо с YouTube — плеер грузится только по нажатию.</p>
+    <p class="note">Внутри — официальный плеер YouTube, поэтому дорожки играют без выкладки файлов. Если не открывается, <a href="https://www.youtube.com/playlist?list=PLdK9-zv24SeooSgoUGbTd8QIV-D62OTeU" target="_blank" rel="noopener">открой сборник на YouTube</a>.</p>
   </section>
 
   <footer>Страница статическая, без аккаунтов и сбора данных.</footer>
@@ -856,264 +870,79 @@
     }
   });
 
-  var AC = window.AudioContext || window.webkitAudioContext;
-  var ac = null, master = null, playing = false, timer = null, nextTime = 0, step = 0;
-  var currentKey = "neon";
+  var YT_ID = "m1FHksCn4bA";
+  var YT_LIST = "PLdK9-zv24SeooSgoUGbTd8QIV-D62OTeU";
+  var ytFrame = document.getElementById("ytFrame");
+  var playerShell = document.getElementById("playerShell");
+  var ytLoaded = false;
 
-  var TRACKS = {
-    neon: {
-      title: "Неон",
-      meta: "аккорды, бас и арпеджио · 92 bpm",
-      bpm: 92,
-      chords: [
-        [220.00, 261.63, 329.63],
-        [174.61, 220.00, 261.63],
-        [130.81, 196.00, 246.94],
-        [196.00, 246.94, 293.66]
-      ],
-      arp: [0, 2, 1, 2, 0, 2, 1, 3],
-      leadType: "sawtooth",
-      leadGain: 0.07,
-      clap: false
-    },
-    summer: {
-      title: "Лето",
-      meta: "мажорный луп, солнце и море · 108 bpm",
-      bpm: 108,
-      chords: [
-        [261.63, 329.63, 392.00],
-        [196.00, 246.94, 293.66],
-        [220.00, 261.63, 329.63],
-        [174.61, 220.00, 261.63]
-      ],
-      melody: [659.25, 783.99, 880.00, 783.99, 659.25, 587.33, 523.25, 587.33,
-               659.25, 783.99, 880.00, 1046.50, 880.00, 783.99, 659.25, 587.33],
-      leadType: "triangle",
-      leadGain: 0.11,
-      clap: true
+  function ytUrl(autoplay) {
+    return "https://www.youtube.com/embed/" + YT_ID +
+      "?list=" + YT_LIST +
+      "&enablejsapi=1&controls=1&rel=0&playsinline=1&modestbranding=1&autoplay=" + (autoplay ? "1" : "0");
+  }
+
+  var wantsPlay = false;
+
+  function loadYT(autoplay) {
+    if (ytLoaded) return;
+    ytLoaded = true;
+    ytFrame.src = ytUrl(autoplay);
+  }
+
+  ytFrame.addEventListener("load", function () {
+    if (wantsPlay) {
+      setTimeout(function () { ytCommand("playVideo"); }, 250);
     }
-  };
-  var track = TRACKS.neon;
-
-  function beatLen() { return 60 / track.bpm; }
-  function stepLen() { return beatLen() / 2; }
-
-  function audio() {
-    if (ac) return;
-    ac = new AC();
-    master = ac.createGain();
-    master.gain.value = 0;
-    var comp = ac.createDynamicsCompressor();
-    comp.threshold.value = -18;
-    comp.ratio.value = 6;
-    master.connect(comp);
-    comp.connect(ac.destination);
-  }
-
-  function env(g, t, a, d, peak) {
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(peak, t + a);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
-  }
-
-  function kick(t) {
-    var o = ac.createOscillator();
-    var g = ac.createGain();
-    o.type = "sine";
-    o.frequency.setValueAtTime(140, t);
-    o.frequency.exponentialRampToValueAtTime(46, t + 0.12);
-    env(g, t, 0.004, 0.16, 0.5);
-    o.connect(g).connect(master);
-    o.start(t);
-    o.stop(t + 0.22);
-  }
-
-  function noiseBuffer(len) {
-    var buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * len), ac.sampleRate);
-    var data = buf.getChannelData(0);
-    for (var i = 0; i < data.length; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-    }
-    return buf;
-  }
-
-  function hat(t) {
-    var src = ac.createBufferSource();
-    src.buffer = noiseBuffer(0.05);
-    var hp = ac.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.value = 6500;
-    var g = ac.createGain();
-    g.gain.value = 0.08;
-    src.connect(hp).connect(g).connect(master);
-    src.start(t);
-  }
-
-  function clap(t) {
-    var src = ac.createBufferSource();
-    src.buffer = noiseBuffer(0.12);
-    var bp = ac.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.value = 1600;
-    bp.Q.value = 0.9;
-    var g = ac.createGain();
-    env(g, t, 0.004, 0.11, 0.12);
-    src.connect(bp).connect(g).connect(master);
-    src.start(t);
-  }
-
-  function bass(t, f) {
-    var o = ac.createOscillator();
-    var g = ac.createGain();
-    var lp = ac.createBiquadFilter();
-    o.type = "sawtooth";
-    o.frequency.value = f / 2;
-    lp.type = "lowpass";
-    lp.frequency.setValueAtTime(420, t);
-    lp.frequency.exponentialRampToValueAtTime(160, t + 0.3);
-    env(g, t, 0.01, 0.3, 0.14);
-    o.connect(lp).connect(g).connect(master);
-    o.start(t);
-    o.stop(t + 0.36);
-  }
-
-  function lead(t, f) {
-    var o = ac.createOscillator();
-    var g = ac.createGain();
-    var lp = ac.createBiquadFilter();
-    o.type = track.leadType;
-    o.frequency.value = f;
-    lp.type = "lowpass";
-    lp.frequency.setValueAtTime(2600, t);
-    lp.frequency.exponentialRampToValueAtTime(1200, t + 0.18);
-    env(g, t, 0.006, 0.16, track.leadGain);
-    o.connect(lp).connect(g).connect(master);
-    o.start(t);
-    o.stop(t + 0.2);
-  }
-
-  function pad(t, chord) {
-    var len = beatLen() * 2;
-    chord.forEach(function (f, i) {
-      var o = ac.createOscillator();
-      var g = ac.createGain();
-      var lp = ac.createBiquadFilter();
-      o.type = "sawtooth";
-      o.frequency.value = f;
-      o.detune.value = i % 2 ? 7 : -7;
-      lp.type = "lowpass";
-      lp.frequency.setValueAtTime(900, t);
-      lp.frequency.linearRampToValueAtTime(2100, t + 0.5);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.04, t + 0.55);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-      o.connect(lp).connect(g).connect(master);
-      o.start(t);
-      o.stop(t + len + 0.05);
-    });
-  }
-
-  function schedule() {
-    var sl = stepLen();
-    while (nextTime < ac.currentTime + 0.2) {
-      var s = step % 8;
-      var bar = Math.floor(step / 8) % track.chords.length;
-      var chord = track.chords[bar];
-      if (s === 0 && !track.melody) pad(nextTime, chord);
-      if (s === 0) kick(nextTime);
-      if (track.clap && (s === 2 || s === 6)) clap(nextTime);
-      if (s % 2 === 1) hat(nextTime);
-      if (s === 0 || s === 3 || s === 6) bass(nextTime, chord[0]);
-      if (track.melody) {
-        lead(nextTime, track.melody[step % track.melody.length]);
-      } else {
-        lead(nextTime, chord[track.arp[s] % chord.length]);
-      }
-      nextTime += sl;
-      step++;
-    }
-  }
-
-  function syncMusicUI() {
-    var pressed = playing ? "true" : "false";
-    ["musicTop", "musicDock", "playBtn"].forEach(function (id) {
-      var el = document.getElementById(id);
-      if (el) el.setAttribute("aria-pressed", pressed);
-    });
-    var topLabel = document.getElementById("musicTopLabel");
-    if (topLabel) topLabel.textContent = playing ? "играет" : "музыка";
-    document.getElementById("trackTitle").textContent = playing ? track.title : "синтезатор";
-    document.getElementById("trackMeta").textContent = track.meta;
-    document.getElementById("eqTop").classList.toggle("on", playing);
-    document.getElementById("eqPanel").classList.toggle("on", playing);
-    document.getElementById("playIcon").innerHTML = playing
-      ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>'
-      : '<path d="M8 5v14l11-7z"/>';
-    document.getElementById("playBtn").setAttribute("aria-label", playing ? "Выключить музыку" : "Включить музыку");
-    Array.prototype.forEach.call(document.querySelectorAll("[data-track]"), function (el) {
-      el.setAttribute("aria-pressed", el.getAttribute("data-track") === currentKey ? "true" : "false");
-    });
-  }
-
-  function setTrack(key) {
-    if (!TRACKS[key] || key === currentKey) return;
-    currentKey = key;
-    track = TRACKS[key];
-    if (playing) {
-      step = 0;
-      nextTime = ac.currentTime + 0.08;
-    }
-    syncMusicUI();
-  }
-
-  function toggleMusic() {
-    if (!AC) {
-      document.getElementById("trackMeta").textContent = "браузер не поддерживает Web Audio";
-      return;
-    }
-    audio();
-    if (!playing) {
-      if (ac.state === "suspended") ac.resume();
-      playing = true;
-      step = 0;
-      nextTime = ac.currentTime + 0.08;
-      master.gain.cancelScheduledValues(ac.currentTime);
-      master.gain.setValueAtTime(0.0001, ac.currentTime);
-      master.gain.exponentialRampToValueAtTime(0.45, ac.currentTime + 0.6);
-      timer = setInterval(schedule, 25);
-    } else {
-      playing = false;
-      clearInterval(timer);
-      master.gain.cancelScheduledValues(ac.currentTime);
-      master.gain.setValueAtTime(master.gain.value, ac.currentTime);
-      master.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.35);
-    }
-    syncMusicUI();
-  }
-
-  Array.prototype.forEach.call(document.querySelectorAll("[data-track]"), function (el) {
-    el.addEventListener("click", function () { setTrack(el.getAttribute("data-track")); });
   });
-  document.getElementById("playBtn").addEventListener("click", toggleMusic);
-  document.getElementById("musicTop").addEventListener("click", toggleMusic);
 
+  function ytCommand(func) {
+    if (!ytFrame.contentWindow) return;
+    ytFrame.contentWindow.postMessage(
+      JSON.stringify({ event: "command", func: func, args: [] }),
+      "*"
+    );
+  }
 
-  var ytBtn = document.getElementById("ytBtn");
-  if (ytBtn) {
-    ytBtn.addEventListener("click", function () {
-      var box = document.getElementById("ytBox");
-      var frame = document.getElementById("ytFrame");
-      if (box.hidden) {
-        frame.src = ytBtn.getAttribute("data-src");
-        box.hidden = false;
-        ytBtn.textContent = "скрыть сборник";
-      } else {
-        box.hidden = true;
-        frame.src = "";
-        ytBtn.textContent = "включить сборник";
-      }
+  function syncMusicUI(on) {
+    ["musicTop", "musicDock"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    var label = document.getElementById("musicTopLabel");
+    if (label) label.textContent = on ? "играет" : "музыка";
+    var eq = document.getElementById("eqTop");
+    if (eq) eq.classList.toggle("on", on);
+  }
+
+  function playCollection() {
+    loadYT(true);
+    wantsPlay = true;
+    playerShell.classList.add("playing");
+    syncMusicUI(true);
+    [300, 900, 1800, 3000, 5000].forEach(function (ms) {
+      setTimeout(function () { ytCommand("playVideo"); }, ms);
     });
   }
+
+  document.getElementById("playerPoster").addEventListener("click", playCollection);
+
+  ["musicTop", "musicDock"].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("click", function () {
+      var section = document.getElementById("music");
+      if (section && section.scrollIntoView) {
+        section.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      playCollection();
+    });
+  });
+
+  window.addEventListener("load", function () {
+    setTimeout(function () { loadYT(false); }, 1200);
+  });
+
 
   load();
   syncMusicUI();
