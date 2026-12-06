@@ -154,7 +154,7 @@ class AnimeShell(tk.Tk):
                                   cursor="hand2")
         self.menu_btn.pack(side="left", padx=(0, 10))
 
-        for label, cmd in (("▸", self.back), ("◂", self.forward), ("⏻", self.power_menu)):
+        for label, cmd in (("▦", self.tile_menu), ("▸", self.back), ("◂", self.forward), ("⏻", self.power_menu)):
             self._dot_button(left, label, cmd)
 
         center = tk.Frame(bar, bg=PANEL)
@@ -242,6 +242,97 @@ class AnimeShell(tk.Tk):
                                     self.winfo_screenwidth(), 58, 0x0040)
         except Exception:
             pass
+
+
+    def list_windows(self) -> list:
+        """Окна, которые можно тайлить: видимые, с заголовком, не наша панель."""
+        result = []
+        if not USER32:
+            return result
+        titles = []
+        CALLBACK = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+        def visit(hwnd, _param):
+            if not USER32.IsWindowVisible(hwnd):
+                return True
+            length = USER32.GetWindowTextLengthW(hwnd)
+            if length < 2:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            USER32.GetWindowTextW(hwnd, buf, length + 1)
+            title = buf.value
+            if title in ("AnimeShell", "Program Files", "Программа установки"):
+                return True
+            if USER32.GetWindowLongW(hwnd, -16) & 0x00C00000 != 0x00C00000:
+                return True
+            titles.append((int(hwnd), title))
+            return True
+
+        try:
+            USER32.EnumWindows(CALLBACK(visit), 0)
+        except Exception:
+            return []
+        for hwnd, title in titles[-9:]:
+            result.append({"hwnd": hwnd, "title": title})
+        return result
+
+    def tile_window(self, hwnd: int, index: int, total: int) -> None:
+        """Прикладывает окно к сетке: index из total по горизонтали."""
+        sw = self.winfo_screenwidth()
+        sh = self.winfo_screenheight() - int(self.cfg.get("height", 58))
+        gap = 6
+        cell_w = (sw - gap * (total + 1)) // max(1, total)
+        x = gap + index * (cell_w + gap)
+        y = gap
+        h = sh - gap * 2
+        SWP_NOZORDER = 0x0004
+        SWP_SHOWWINDOW = 0x0040
+        try:
+            USER32.ShowWindow(hwnd, 9)
+            USER32.SetWindowPos(hwnd, 0, x, y, cell_w, h, SWP_NOZORDER | SWP_SHOWWINDOW)
+        except Exception:
+            pass
+
+    def tile_all(self, columns: int) -> None:
+        windows = self.list_windows()
+        if not windows:
+            return
+        visible = windows[-columns:]
+        for idx, item in enumerate(visible):
+            self.tile_window(item["hwnd"], idx, len(visible))
+
+    def tile_menu(self) -> None:
+        menu = tk.Menu(self, tearoff=0, bg=PANEL, fg=INK, activebackground=ACCENT,
+                       activeforeground="#1a0713", relief="flat")
+        for cols in (2, 3, 4):
+            menu.add_command(label=f"разложить на {cols} окна", command=lambda c=cols: self.tile_all(c))
+        menu.add_separator()
+        menu.add_command(label="список окон", command=self.show_windows)
+        try:
+            menu.tk_popup(self.winfo_pointerx(), self.winfo_pointery())
+        finally:
+            menu.grab_release()
+
+    def show_windows(self) -> None:
+        windows = self.list_windows()
+        if not windows:
+            return
+        win = tk.Toplevel(self)
+        win.title("Окна")
+        win.configure(bg=PANEL)
+        win.attributes("-topmost", True)
+        win.geometry("420x320+40+120")
+        tk.Label(win, text="тайлинг", bg=PANEL, fg=ACCENT,
+                 font=("Segoe UI", 12, "bold")).pack(anchor="w", padx=12, pady=(10, 4))
+        for idx, item in enumerate(windows):
+            row = tk.Frame(win, bg=PANEL)
+            row.pack(fill="x", padx=10, pady=2)
+            tk.Label(row, text=item["title"][:40], bg=PANEL, fg=INK,
+                     font=("Segoe UI", 9), anchor="w").pack(side="left", fill="x", expand=True)
+            for cols in (2, 3, 4):
+                tk.Button(row, text=str(cols), width=2, bg=PANEL2, fg=INK,
+                          activebackground=ACCENT, relief="flat", bd=0,
+                          command=lambda h=item["hwnd"], c=cols: self.tile_window(h, 0, c)).pack(side="right", padx=1)
 
     def _start_drag(self, event) -> None:
         self._drag = (event.x_root, event.y_root)
