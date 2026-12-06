@@ -38,7 +38,7 @@ CODE_PROMPT = (
 
 SLIDES_PROMPT = (
     "Сделай структуру презентации по описанию. Верни ТОЛЬКО JSON без markdown и пояснений: "
-    '{"title": "Название", "slides": [{"title": "Заголовок слайда", "bullets": ["пункт", "пункт"]}]}. '
+    '{"title": "Название", "accent": "#e2549b", "slides": [{"title": "Заголовок", "bullets": ["пункт"], "image": "что изобразить на картинке"}]}. '
     "6–8 слайдов, в каждом 3–5 коротких пунктов. "
     "Держись строго заданной темы: никаких посторонних тем, примеров и отступлений."
 )
@@ -145,87 +145,189 @@ def save_table(csv_text: str, title: str, target_dir: Path) -> Path:
     return target
 
 
+def _accent(hex_value: str):
+    from pptx.dml.color import RGBColor
+
+    try:
+        raw = str(hex_value).lstrip("#")
+        return RGBColor(int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16))
+    except (ValueError, IndexError):
+        return RGBColor(0xE2, 0x54, 0x9B)
+
+
+def _cover_picture(slide, path: Path, left: int, top: int, width: int, height: int) -> None:
+    from PIL import Image
+
+    with Image.open(path) as img:
+        w, h = img.size
+    pic = slide.shapes.add_picture(str(path), left, top, width=width, height=height)
+    box_ratio = width / height
+    img_ratio = w / h
+    if img_ratio > box_ratio:
+        excess = 1 - box_ratio / img_ratio
+        pic.crop_left = excess / 2
+        pic.crop_right = excess / 2
+    else:
+        excess = 1 - img_ratio / box_ratio
+        pic.crop_top = excess / 2
+        pic.crop_bottom = excess / 2
+
+
+def _darken(path: Path) -> Path:
+    from PIL import Image, ImageEnhance
+
+    out = path.with_name(path.stem + "-dark.jpg")
+    with Image.open(path) as img:
+        ImageEnhance.Brightness(img.convert("RGB")).enhance(0.5).save(out, "JPEG", quality=88)
+    return out
+
+
 def save_slides(payload: Dict[str, Any], fallback_title: str, target_dir: Path, images: Optional[List[Path]] = None) -> Path:
     slides = payload.get("slides") or []
     if not isinstance(slides, list) or not slides:
         raise AgentError("В ответе модели не оказалось слайдов.")
 
     title = str(payload.get("title") or fallback_title or "Презентация")
+    accent_hex = str(payload.get("accent") or "#e2549b")
     safe = re.sub(r"[^\w\-]+", "_", title.strip())[:40] or "slides"
     target = target_dir / f"{_stamp()}-{safe}.pptx"
 
     try:
         from pptx import Presentation
         from pptx.dml.color import RGBColor
-        from pptx.util import Pt
+        from pptx.enum.text import PP_ALIGN
+        from pptx.util import Emu, Pt
     except ImportError as exc:
         raise AgentError("Не хватает библиотеки python-pptx для сборки презентации.") from exc
 
     prs = Presentation()
-    prs.slide_width = 12192000
-    prs.slide_height = 6858000
+    prs.slide_width = Emu(12192000)
+    prs.slide_height = Emu(6858000)
 
-    bg = RGBColor(0x14, 0x08, 0x12)
-    accent = RGBColor(0xFF, 0x8E, 0xC4)
+    bg = RGBColor(0x12, 0x07, 0x10)
     text_color = RGBColor(0xF7, 0xE8, 0xF2)
+    accent = _accent(accent_hex)
+    W, H = 12192000, 6858000
+    images = images or []
 
-    def paint(slide) -> None:
+    def blank():
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
         fill = slide.background.fill
         fill.solid()
         fill.fore_color.rgb = bg
+        return slide
 
-    title_slide = prs.slides.add_slide(prs.slide_layouts[6])
-    paint(title_slide)
-    box = title_slide.shapes.add_textbox(914400, 2286000, 10363200, 1600200)
+    cover = blank()
+    if images and Path(images[0]).is_file():
+        try:
+            _cover_picture(cover, _darken(Path(images[0])), 0, 0, W, H)
+        except Exception:
+            pass
+
+    box = cover.shapes.add_textbox(Emu(800000), Emu(2350000), Emu(10600000), Emu(1700000))
     tf = box.text_frame
     tf.word_wrap = True
-    p = tf.paragraphs[0]
-    run = p.add_run()
+    run = tf.paragraphs[0].add_run()
     run.text = title
-    run.font.size = Pt(44)
+    run.font.size = Pt(46)
     run.font.bold = True
-    run.font.color.rgb = accent
+    run.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
 
-    sub = title_slide.shapes.add_textbox(914400, 3886200, 10363200, 800000)
+    line = cover.shapes.add_shape(1, Emu(805000), Emu(4100000), Emu(600000), Emu(45000))
+    line.fill.solid()
+    line.fill.fore_color.rgb = accent
+    line.line.fill.background()
+
+    sub = cover.shapes.add_textbox(Emu(800000), Emu(4300000), Emu(7000000), Emu(600000))
     sp = sub.text_frame.paragraphs[0].add_run()
     sp.text = time.strftime("%d.%m.%Y")
-    sp.font.size = Pt(18)
+    sp.font.size = Pt(16)
     sp.font.color.rgb = text_color
 
     for idx, item in enumerate(slides):
         if not isinstance(item, dict):
             continue
-        slide = prs.slides.add_slide(prs.slide_layouts[6])
-        paint(slide)
+        slide = blank()
+        half = int(W * 0.46)
+        picture = images[idx] if idx < len(images) else None
+        if picture and Path(picture).is_file():
+            try:
+                _cover_picture(slide, Path(picture), W - half, 0, half, H)
+            except Exception:
+                picture = None
+        text_left = Emu(620000)
+        text_width = Emu(int(W * 0.5) if picture else int(W * 0.86))
 
-        head = slide.shapes.add_textbox(685800, 457200, 10820400, 1100000)
+        bar = slide.shapes.add_shape(1, text_left, Emu(700000), Emu(420000), Emu(36000))
+        bar.fill.solid()
+        bar.fill.fore_color.rgb = accent
+        bar.line.fill.background()
+
+        head = slide.shapes.add_textbox(text_left, Emu(820000), text_width, Emu(1100000))
+        head.text_frame.word_wrap = True
         hp = head.text_frame.paragraphs[0].add_run()
         hp.text = str(item.get("title") or "Слайд")
         hp.font.size = Pt(30)
         hp.font.bold = True
         hp.font.color.rgb = accent
 
-        pic = images[idx] if images and idx < len(images) else None
-        body_width = 6400800 if pic else 10363200
-        body_box = slide.shapes.add_textbox(914400, 1600200, body_width, 4200000)
-        body_tf = body_box.text_frame
-        body_tf.word_wrap = True
+        body = slide.shapes.add_textbox(text_left, Emu(1950000), text_width, Emu(3900000))
+        btf = body.text_frame
+        btf.word_wrap = True
         bullets = item.get("bullets") or []
         first = True
-        for bullet in bullets[:8]:
-            paragraph = body_tf.paragraphs[0] if first else body_tf.add_paragraph()
+        for bullet in bullets[:7]:
+            paragraph = btf.paragraphs[0] if first else btf.add_paragraph()
             first = False
-            run = paragraph.add_run()
-            run.text = "•  " + str(bullet)
-            run.font.size = Pt(20)
-            run.font.color.rgb = text_color
-            paragraph.space_after = Pt(10)
+            r = paragraph.add_run()
+            r.text = "—  " + str(bullet)
+            r.font.size = Pt(19)
+            r.font.color.rgb = text_color
+            paragraph.space_after = Pt(12)
 
-        if pic and Path(pic).is_file():
-            slide.shapes.add_picture(str(pic), 7400000, 1800000, width=3900000)
+        foot = slide.shapes.add_textbox(Emu(620000), Emu(6350000), Emu(3000000), Emu(300000))
+        fp = foot.text_frame.paragraphs[0].add_run()
+        fp.text = title[:40]
+        fp.font.size = Pt(10)
+        fp.font.color.rgb = RGBColor(0x9B, 0x7C, 0x93)
+
+        num = slide.shapes.add_textbox(Emu(W - 1100000), Emu(6350000), Emu(700000), Emu(300000))
+        num.text_frame.paragraphs[0].alignment = PP_ALIGN.RIGHT
+        np = num.text_frame.paragraphs[0].add_run()
+        np.text = f"{idx + 2:02d}"
+        np.font.size = Pt(11)
+        np.font.color.rgb = RGBColor(0x9B, 0x7C, 0x93)
 
     prs.save(target)
     return target
+
+
+def ask_slides(client: GigaChatClient, description: str, target_dir: Path) -> Path:
+    messages = [
+        {"role": "system", "content": SLIDES_PROMPT},
+        {"role": "user", "content": description},
+    ]
+    text = client.complete(messages)
+    payload = parse_json_block(text)
+
+    images: List[Path] = []
+    slides = payload.get("slides") or []
+    accent = str(payload.get("accent") or "#e2549b")
+    for item in slides[:8]:
+        if not isinstance(item, dict):
+            continue
+        topic = str(item.get("image") or item.get("title") or "")
+        prompt = (
+            f"Пейзажная иллюстрация к презентации «{description}», слайд «{item.get('title')}». "
+            f"Сюжет: {topic}. Акцентный цвет {accent}. "
+            "Строго по теме, без посторонних объектов."
+        )
+        try:
+            images.append(smart_image(client, prompt, target_dir, 1280, 720))
+        except Exception:
+            break
+
+    return save_slides(payload, description, target_dir, images)
 
 
 def _image_from_response(raw: bytes, content_type: str) -> Optional[bytes]:

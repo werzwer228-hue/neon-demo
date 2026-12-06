@@ -87,6 +87,20 @@ def render(scene: Dict[str, Any], target: Path, width: int, height: int) -> Path
         draw = ImageDraw.Draw(img, "RGBA")
         draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=sun_color + (255,))
 
+        rays = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+        rd = ImageDraw.Draw(rays)
+        for i in range(7):
+            ang = math.radians(200 + i * 24)
+            far = max(width, height)
+            rd.polygon(
+                [(cx, cy),
+                 (cx + math.cos(ang - 0.05) * far, cy + math.sin(ang - 0.05) * far),
+                 (cx + math.cos(ang + 0.05) * far, cy + math.sin(ang + 0.05) * far)],
+                fill=(sun_color[0], sun_color[1], sun_color[2], 22),
+            )
+        img = Image.alpha_composite(img.convert("RGBA"), rays.filter(ImageFilter.GaussianBlur(8))).convert("RGB")
+        draw = ImageDraw.Draw(img, "RGBA")
+
     if "clouds" in kinds:
         rnd = random.Random(21)
         cloud_layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
@@ -123,8 +137,24 @@ def render(scene: Dict[str, Any], target: Path, width: int, height: int) -> Path
             color = _mix(land_color, sky_bottom, 0.55 - 0.35 * depth)
             color = _shade(color, 0.85 + 0.2 * depth)
             draw.polygon(_ridge(width, height, base, amp, seed=11 + layer), fill=color + (255,))
+            ridge = _ridge(width, height, base, amp, seed=11 + layer)
             if layer == layers - 1:
-                draw.polygon(_ridge(width, height, base, amp * 0.98, seed=99 + layer), fill=_shade(color, 1.08) + (255,))
+                draw.polygon(ridge, fill=_shade(color, 1.08) + (255,))
+                peaks = []
+                prev = ridge[0]
+                for point in ridge[1:]:
+                    if point[1] < prev[1]:
+                        prev = point
+                        continue
+                    if prev[1] < base - amp * 0.55:
+                        peaks.append(prev)
+                    prev = point
+                for px_, py_ in peaks[:12]:
+                    cap = amp * 0.18
+                    draw.polygon(
+                        [(px_ - cap * 0.9, py_ + cap), (px_, py_), (px_ + cap * 0.9, py_ + cap)],
+                        fill=(255, 255, 255, 230),
+                    )
 
     water = next((e for e in elements if isinstance(e, dict) and str(e.get("type")).lower() == "water"), None)
     if water is not None or "water" in kinds:
