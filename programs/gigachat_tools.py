@@ -453,11 +453,18 @@ def ask_code(client: GigaChatClient, description: str, target: Path, max_parts: 
     return target
 
 SCENE_PROMPT = (
-    "Ты художник. Опиши картинку по запросу в JSON без markdown: "
-    '{"palette": ["#rrggbb", "#rrggbb"], "elements": ['
-    '{"type": "sun|mountain|wave|circle|tree|rain", "x": 0.5, "y": 0.3, "size": 0.4, '
-    '"color": "#rrggbb", "alpha": 0.8}]}. '
-    "4-8 элементов, координаты и размер от 0 до 1, без текста на картинке."
+    "Ты художник-пейзажист. Опиши картинку по запросу в JSON без markdown: "
+    '{"time": "day|sunset|night", '
+    '"palette": ["#sky_top", "#sky_bottom", "#sun", "#land", "#dark"], '
+    '"elements": ['
+    '{"type": "sun", "x": 0.5, "y": 0.32, "size": 0.1}, '
+    '{"type": "clouds", "count": 4}, '
+    '{"type": "mountains", "layers": 3, "y": 0.62}, '
+    '{"type": "water", "y": 0.72}, '
+    '{"type": "trees", "count": 5}, '
+    '{"type": "birds", "count": 3}, '
+    '{"type": "stars"}]}. '
+    "Палитра подбирается под настроение запроса. Используй только эти типы элементов."
 )
 
 
@@ -558,7 +565,9 @@ def smart_image(client: GigaChatClient, prompt: str, target_dir: Path, width: in
             ]
         )
         scene = parse_json_block(raw)
-        return _render_scene(scene, target, width, height)
+        from scene_render import render as render_scene
+
+        return render_scene(scene, target, width, height)
     except Exception:
         return _local_art(prompt, target, width, height)
 
