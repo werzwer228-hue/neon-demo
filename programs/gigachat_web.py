@@ -42,6 +42,7 @@ except ImportError:
 ACTION_RE = r"(установи|поставь|запусти|выполни|проверь|обнови|скачай|удали|перенеси|скопируй|создай|исправь|починь|не работает|не запускается|запускается)"
 
 CODE_RE = r"(напиши|сделай|создай|сгенерируй|накоди).*(калькулятор|игр|скрипт|бот|сайт|приложени|парсер|конвертер|программ|таймер|заметк)"
+IMAGE_EDIT_RE = r"(светлее|темнее|ярче|посветлее|затемн|контраст|насыщенн|ч[её]рно-бел|чб|размы|резч|чётче|четче|поверни|переверни|отрази|зеркал|уменьш|увелич|обрежь|теплее|холоднее|grayscale|brightness|contrast|blur|sharpen|добавь|убери|замени фон)"
 
 PATTERNS = [
     ("table", r"таблиц|таблич|xlsx|эксел|сводк"),
@@ -391,6 +392,17 @@ class Api:
                 text,
             )
         )
+        saved_image = meta_get(self.conn, f"last_image_{self.current}") or ""
+        has_image = bool(saved_image) and Path(saved_image).exists()
+        explicit_image = re.search(r"[A-Za-z]:\\[^\n\"']+?\.(?:jpe?g|png|webp|bmp)", text, re.I)
+        if (
+            (has_image or explicit_image)
+            and re.search(IMAGE_EDIT_RE, low)
+            and not re.search(r"сгенерируй|нарисуй|generate|draw", low)
+        ):
+            threading.Thread(target=self._run_image_edit, args=(text, draft_id), daemon=True).start()
+            return {"ok": True}
+
         if re.search(CODE_RE, low) and not pasted:
             threading.Thread(target=self._run_code_agent, args=(text, draft_id), daemon=True).start()
             return {"ok": True}
@@ -536,6 +548,42 @@ class Api:
         self.conn.commit()
         self.last_sent = None
 
+
+
+    def _run_image_edit(self, text: str, draft_id: int) -> None:
+        conn = open_db()
+        try:
+            from gigachat_tools import edit_image, folder
+
+            src = None
+            match = re.search(r"[A-Za-z]:\\[^\n\"']+?\.(?:jpe?g|png|webp|bmp)", text, re.I)
+            if match and Path(match.group(0)).exists():
+                src = Path(match.group(0))
+            if src is None:
+                saved = meta_get(self.conn, f"last_image_{self.current}") or ""
+                if saved and Path(saved).exists():
+                    src = Path(saved)
+            if src is None:
+                self._finish_local(conn, draft_id, "Нет картинки для правки: сначала сгенерируй её или укажи путь к файлу.")
+                return
+
+            self.events.put(("stage", "правлю картинку…"))
+            out = edit_image(src, text, folder(conn, "images"))
+            meta_set(conn, f"last_image_{self.current}", str(out))
+            conn.execute("UPDATE messages SET content = ? WHERE id = ?", (f"готово: {out}", draft_id))
+            conn.execute("UPDATE chats SET updated = ? WHERE id = ?", (time.time(), self.current))
+            conn.commit()
+            self._log("картинка: " + out.name, "ok")
+            payload = {"title": "картинка", "path": str(out), "image": self._thumb_b64(out)}
+            self.events.put(("tool", payload))
+            self.events.put(("stage", "готово"))
+            self.events.put(("done", None))
+        except Exception as exc:  # noqa: BLE001
+            conn.execute("DELETE FROM messages WHERE id = ?", (draft_id,))
+            conn.commit()
+            self.events.put(("error", f"{type(exc).__name__}: {exc}"))
+        finally:
+            conn.close()
 
     def _run_code_agent(self, text: str, draft_id: int) -> None:
         conn = open_db()
@@ -889,6 +937,8 @@ class Api:
             conn.commit()
             payload = {"title": TOOL_TITLES.get(kind, kind), "path": str(path)}
             if kind == "image":
+                meta_set(conn, f"last_image_{self.current}", str(path))
+                conn.commit()
                 payload["image"] = self._thumb_b64(path)
             self.events.put(("tool", payload))
             self.events.put(("stage", "готово"))

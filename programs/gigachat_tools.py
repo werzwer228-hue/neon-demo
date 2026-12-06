@@ -548,6 +548,111 @@ def _local_art(prompt: str, target: Path, width: int, height: int) -> Path:
     return target
 
 
+def edit_image(src: Path, instruction: str, target_dir: Path) -> Path:
+    """Правит готовую картинку по текстовой просьбе: свет, контраст, поворот и т.д."""
+    from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+
+    src = Path(src)
+    if not src.exists():
+        raise AgentError(f"нет файла {src}")
+
+    low = instruction.lower()
+    strong = any(word in low for word in ("сильнее", "намного", "сильно", "очень", "ещё", "еще"))
+    k = 1.6 if strong else 1.3
+
+    def has(*words) -> bool:
+        return any(word in low for word in words)
+
+    img = Image.open(src).convert("RGB")
+    changed = False
+
+    if has("светлее", "ярче", "посветлее", "осветл", "lighten", "brighter"):
+        img = ImageEnhance.Brightness(img).enhance(k)
+        changed = True
+    if has("темнее", "затемн", "темней", "darken", "darker"):
+        img = ImageEnhance.Brightness(img).enhance(1 / k)
+        changed = True
+    if has("контрастнее", "контраст", "contrast"):
+        img = ImageEnhance.Contrast(img).enhance(k)
+        changed = True
+    if has("насыщенн", "цветастее", "saturat"):
+        img = ImageEnhance.Color(img).enhance(k)
+        changed = True
+    if has("блёкл", "блекл", "тускл"):
+        img = ImageEnhance.Color(img).enhance(0.6)
+        changed = True
+    if has("чёрно-бел", "черно-бел", "чб", "ч/б", "grayscale", "монохром"):
+        img = ImageOps.grayscale(img).convert("RGB")
+        changed = True
+    if has("размыт", "размой", "блюр", "мягче", "blur"):
+        img = img.filter(ImageFilter.GaussianBlur(2.5))
+        changed = True
+    if has("резче", "резкость", "чётче", "четче", "sharpen"):
+        img = img.filter(ImageFilter.UnsharpMask(radius=2, percent=180, threshold=2))
+        changed = True
+    if has("теплее", "тёплый", "теплый", "warm"):
+        r, g, b = img.split()
+        img = Image.merge(
+            "RGB",
+            (
+                r.point(lambda v: min(255, int(v * 1.12))),
+                g,
+                b.point(lambda v: int(v * 0.9)),
+            ),
+        )
+        changed = True
+    if has("холоднее", "холодный", "cool"):
+        r, g, b = img.split()
+        img = Image.merge(
+            "RGB",
+            (
+                r.point(lambda v: int(v * 0.92)),
+                g,
+                b.point(lambda v: min(255, int(v * 1.12))),
+            ),
+        )
+        changed = True
+
+    if has("поверни", "повернуть", "rotate"):
+        if has("180") or has("переверни"):
+            img = img.rotate(180)
+        elif has("влево", "-90", "против"):
+            img = img.rotate(90, expand=True)
+        else:
+            img = img.rotate(-90, expand=True)
+        changed = True
+    elif has("переверни", "отрази", "зеркал", "flip"):
+        img = ImageOps.mirror(img)
+        changed = True
+
+    if has("уменьш", "shrink"):
+        img.thumbnail((max(64, img.width * 7 // 10), max(64, img.height * 7 // 10)))
+        changed = True
+    if has("увелич", "крупнее", "zoom"):
+        img = img.resize(
+            (min(2400, img.width * 2), min(2400, img.height * 2)),
+            Image.LANCZOS,
+        )
+        changed = True
+
+    if not changed:
+        raise AgentError(
+            "Пока умею править так: светлее/темнее, контраст, насыщенность, чёрно-белое, "
+            "размытие, резкость, теплее/холоднее, поворот, отражение, уменьшить/увеличить."
+        )
+
+    target_dir = Path(target_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    base = f"{_stamp()}-{src.stem}-edit"
+    out = target_dir / f"{base}.jpg"
+    index = 2
+    while out.exists():
+        out = target_dir / f"{base}-{index}.jpg"
+        index += 1
+    img.save(out, "JPEG", quality=92)
+    return out
+
+
 def generate_image(client: GigaChatClient, prompt: str, target_dir: Path, width: int = 1024, height: int = 1024) -> Path:
     return smart_image(client, prompt, target_dir, width, height)
 
