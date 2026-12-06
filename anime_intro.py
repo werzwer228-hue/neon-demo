@@ -243,7 +243,7 @@ class Intro(tk.Tk):
 
 
     def _play_audio(self) -> None:
-        """Красивый голос рассказывает про оболочку, пока идёт отсчёт."""
+        """Красивый голос рассказывает про оболочку — на всех аудиоустройствах ПК."""
         try:
             path = None
             for folder in (IMAGES_DIR, BUNDLED_DIR):
@@ -254,18 +254,37 @@ class Intro(tk.Tk):
             if not path:
                 return
             winmm = ctypes.windll.winmm
+            self._winmm = winmm
+            self._aliases = []
+
+            # устройство по умолчанию
             winmm.mciSendStringW(f'open "{path}" type mpegvideo alias introsnd', None, 0, 0)
             winmm.mciSendStringW("setaudio introsnd volume to 850", None, 0, 0)
             winmm.mciSendStringW("play introsnd", None, 0, 0)
-            self._winmm = winmm
+            self._aliases.append("introsnd")
+
+            # остальные устройства вывода — через WMI/PowerShell
+            for index in range(1, 9):
+                alias = f"introsnd{index}"
+                command = (
+                    f'open "{path}" type mpegvideo alias {alias} '
+                    f'notify device {index}'
+                )
+                winmm.mciSendStringW(command, None, 0, 0)
+                winmm.mciSendStringW(f"setaudio {alias} volume to 850", None, 0, 0)
+                result = winmm.mciSendStringW(f"play {alias}", None, 0, 0)
+                if result == 0:
+                    self._aliases.append(alias)
         except Exception:
             self._winmm = None
 
     def _stop_audio(self) -> None:
         try:
-            if getattr(self, "_winmm", None):
-                self._winmm.mciSendStringW("stop introsnd", None, 0, 0)
-                self._winmm.mciSendStringW("close introsnd", None, 0, 0)
+            winmm = getattr(self, "_winmm", None)
+            if winmm:
+                for alias in getattr(self, "_aliases", ["introsnd"]):
+                    winmm.mciSendStringW(f"stop {alias}", None, 0, 0)
+                    winmm.mciSendStringW(f"close {alias}", None, 0, 0)
         except Exception:
             pass
 
