@@ -16,6 +16,8 @@ import os
 import random
 import re
 import ssl
+import subprocess
+import sys
 import time
 import urllib.parse
 import urllib.error
@@ -522,237 +524,273 @@ def ask_slides(client: GigaChatClient, description: str, target_dir: Path) -> Pa
 
     return save_slides(payload, description, target_dir, images)
 
-def ask_code(client: GigaChatClient, description: str, target: Path, max_parts: int = 40) -> Path:
-    """Пишет файл кода частями, дописывая на диск после каждой части."""
-    messages = [
-        {"role": "system", "content": CODE_PROMPT},
-        {"role": "user", "content": description},
-    ]
-    written = 0
-    with open(target, "w", encoding="utf-8", newline="\n") as fh:
-        for _ in range(max_parts):
-            text = clean_model_text(client.complete(messages))
-            if not text:
-                break
-            if "END_OF_FILE" in text:
-                text = text.replace("END_OF_FILE", "").rstrip()
-            if text:
-                if written and text[:200] and text[:200] in messages[-1].get("content", ""):
-                    break
-                fh.write(text + "\n")
-                fh.flush()
-                written += len(text)
-            if len(text) < 400:
-                break
-            messages = [
-                {"role": "system", "content": CODE_PROMPT},
-                {"role": "user", "content": description},
-                {"role": "assistant", "content": text[-4000:]},
-                {"role": "user", "content": "Продолжи файл ровно с места обрыва: без повторов, без пояснений. Если файл завершён — ответь END_OF_FILE."},
-            ]
-    if written == 0:
-        raise AgentError("Модель не вернула код.")
-    return target
 
-SCENE_PROMPT = (
-    "Ты художник-пейзажист. Опиши картинку по запросу в JSON без markdown: "
-    '{"time": "day|sunset|night", '
-    '"palette": ["#sky_top", "#sky_bottom", "#sun", "#land", "#dark"], '
-    '"elements": ['
-    '{"type": "sun", "x": 0.5, "y": 0.32, "size": 0.1}, '
-    '{"type": "clouds", "count": 4}, '
-    '{"type": "mountains", "layers": 3, "y": 0.62}, '
-    '{"type": "water", "y": 0.72}, '
-    '{"type": "trees", "count": 5}, '
-    '{"type": "birds", "count": 3}, '
-    '{"type": "stars"}]}. '
-    "Палитра подбирается под настроение запроса. Используй только эти типы элементов."
-)
+CODE_START = re.compile(r"^(import |from |def |class |#|@|if |print\(|for |while |try:|async def |return |raise |yield |assert |with |del |global |await |x = |[A-Za-z_][\w\.]*\s*=)")
 
 
-def _render_scene(scene: dict, target: Path, width: int, height: int) -> Path:
-    import math
+PROSE_RE = re.compile(r"[А-Яа-яЁё]{3,}")
+CODE_TOKEN_RE = re.compile(r"[=()\[\]{};]|->|::")
 
-    from PIL import Image, ImageDraw, ImageFilter
 
-    palette = scene.get("palette") or ["#ffd6e9", "#7a1b49"]
-    colors = []
-    for item in palette[:4]:
+def _is_prose(line: str) -> bool:
+    """Похоже ли на человеческий текст, а не на строку кода."""
+    text = line.strip()
+    if not text or CODE_START.match(text):
+        return False
+    if not PROSE_RE.search(text):
+        return False
+    return not CODE_TOKEN_RE.search(text)
+
+
+def _trim_to_compilable(lines: list, limit: int = 80) -> list:
+    """Срезает вступительные строки, пока файл не станет компилироваться."""
+    lines = list(lines)
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and _is_prose(lines[0]) and limit > 0:
+        lines.pop(0)
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        limit -= 1
+
+    for _ in range(limit):
+        if not lines:
+            return lines
+        code = "\n".join(lines)
         try:
-            value = str(item).lstrip("#")
-            colors.append(tuple(int(value[i:i + 2], 16) for i in (0, 2, 4)))
-        except (ValueError, IndexError):
-            continue
-    if not colors:
-        colors = [(255, 214, 233), (122, 27, 73)]
-
-    img = Image.new("RGB", (width, height))
-    px = img.load()
-    top = colors[0]
-    bottom = colors[-1]
-    for y in range(height):
-        t = y / max(1, height - 1)
-        px_row = tuple(int(top[i] * (1 - t) + bottom[i] * t) for i in range(3))
-        for x in range(width):
-            px[x, y] = px_row
-
-    draw = ImageDraw.Draw(img, "RGBA")
-
-    def rgb(hex_value, alpha=255):
-        try:
-            value = str(hex_value).lstrip("#")
-            r, g, b = (int(value[i:i + 2], 16) for i in (0, 2, 4))
-            return (r, g, b, alpha)
-        except (ValueError, IndexError):
-            return (255, 255, 255, alpha)
-
-    for el in (scene.get("elements") or [])[:10]:
-        if not isinstance(el, dict):
-            continue
-        kind = str(el.get("type") or "circle")
-        x = float(el.get("x", 0.5)) * width
-        y = float(el.get("y", 0.5)) * height
-        size = float(el.get("size", 0.3)) * min(width, height)
-        alpha = int(float(el.get("alpha", 0.8)) * 255)
-        color = rgb(el.get("color") or "#ffffff", alpha)
-
-        if kind == "sun":
-            draw.ellipse([x - size, y - size, x + size, y + size], fill=color)
-            glow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-            ImageDraw.Draw(glow).ellipse(
-                [x - size * 1.8, y - size * 1.8, x + size * 1.8, y + size * 1.8],
-                fill=(color[0], color[1], color[2], 40),
-            )
-            img = Image.alpha_composite(img.convert("RGBA"), glow.filter(ImageFilter.GaussianBlur(30))).convert("RGB")
-            draw = ImageDraw.Draw(img, "RGBA")
-        elif kind == "mountain":
-            draw.polygon(
-                [(x - size, y + size * 0.7), (x, y - size * 0.8), (x + size, y + size * 0.7)],
-                fill=color,
-            )
-        elif kind == "wave":
-            points = []
-            for step in range(0, width, 12):
-                points.append((step, y + math.sin(step / 60 + x / 100) * size * 0.3))
-            points += [(width, height), (0, height)]
-            draw.polygon(points, fill=color)
-        elif kind == "tree":
-            draw.rectangle([x - size * 0.08, y, x + size * 0.08, y + size * 0.5], fill=rgb("#4a2a1a", alpha))
-            draw.polygon(
-                [(x - size * 0.5, y), (x, y - size * 1.1), (x + size * 0.5, y)],
-                fill=color,
-            )
-        elif kind == "rain":
-            for step in range(12):
-                rx = x + (step - 6) * size * 0.25
-                draw.line([(rx, y), (rx - size * 0.1, y + size * 0.5)], fill=color, width=2)
-        else:
-            draw.ellipse([x - size, y - size, x + size, y + size], fill=color)
-
-    img = img.filter(ImageFilter.GaussianBlur(radius=max(1, width // 220)))
-    noise = Image.effect_noise((width, height), 18).convert("RGB")
-    img = Image.blend(img, noise, 0.04)
-    img.save(target, "JPEG", quality=90)
-    return target
+            compile(code, "<generated>", "exec")
+            return lines
+        except SyntaxError as exc:
+            idx = (exc.lineno or 1) - 1
+            if 0 <= idx < len(lines) and _is_prose(lines[idx]):
+                del lines[idx]
+                continue
+            if idx == 0 and len(lines) > 1:
+                lines.pop(0)
+                continue
+            break
+    return lines
 
 
-def smart_image(client: GigaChatClient, prompt: str, target_dir: Path, width: int = 1024, height: int = 1024) -> Path:
-    """Модель придумывает сцену, локальный рендер рисует картинку."""
-    target = target_dir / f"{_stamp()}-image.jpg"
-    try:
-        raw = client.complete(
-            [
-                {"role": "system", "content": SCENE_PROMPT},
-                {"role": "user", "content": prompt},
-            ]
-        )
-        scene = parse_json_block(raw)
-        from scene_render import render as render_scene
+def sanitize_code(text: str, suffix: str = ".py") -> str:
+    """Оставляет в ответе модели только код, выкидывая вступление и markdown."""
+    body = clean_model_text(text or "")
+    fence = re.search(r"```[a-zA-Z0-9+#._-]*[ \t]*\r?\n(.*?)(?:```|\Z)", body, re.S)
+    if fence and fence.group(1).strip():
+        body = fence.group(1)
+    else:
+        body = body.replace("```", "")
 
-        return render_scene(scene, target, width, height)
-    except Exception:
-        return _local_art(prompt, target, width, height)
+    lines = body.splitlines()
+    while lines and not lines[0].strip():
+        lines.pop(0)
 
-CODE_FIX_PROMPT = (
-    "Ты исправляешь код по тексту ошибки. Верни ТОЛЬКО полный исправленный файл без markdown "
-    "и без пояснений. Не сокращай и не оставляй заглушек."
-)
+    if suffix.lower() == ".py":
+        lines = _trim_to_compilable(lines)
+    else:
+        lines = _trim_prose(lines)
+
+    code = "\n".join(lines).rstrip()
+    return code + "\n" if code.strip() else ""
 
 
-def run_script(path: Path, timeout: int = 90):
-    import subprocess as sp
-    import sys as _sys
+def extract_code(text: str, suffix: str = ".py") -> str:
+    """Совместимость: раньше извлечение кода называлось так."""
+    return sanitize_code(text, suffix)
 
-    ext = path.suffix.lower()
-    if ext == ".py":
-        cmd = [_sys.executable, str(path)]
-    elif ext == ".bat" or ext == ".cmd":
+
+def run_script(path: Path, timeout: int = 180) -> tuple:
+    """Запускает файл и возвращает (вывод, код возврата)."""
+    suffix = path.suffix.lower()
+    if suffix == ".py":
+        cmd = [sys.executable, str(path)]
+    elif suffix == ".bat":
         cmd = ["cmd", "/c", str(path)]
-    elif ext == ".js":
+    elif suffix == ".js":
         cmd = ["node", str(path)]
     else:
         return "", 0
 
     try:
-        proc = sp.run(cmd, capture_output=True, timeout=timeout, cwd=str(path.parent))
-    except sp.TimeoutExpired:
-        return f"остановлено по таймауту {timeout} c (похоже, программа ждёт ввода или висит)", 124
-    except OSError as exc:
-        return f"не запустилось: {exc}", 1
+        proc = subprocess.run(
+            cmd,
+            cwd=str(path.parent),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except FileNotFoundError:
+        return f"Не найдена программа для запуска {suffix}", 1
+    except subprocess.TimeoutExpired:
+        return f"Программа не завершилась за {timeout} секунд", 1
 
-    def decode(data: bytes) -> str:
-        for enc in ("utf-8", "cp866", "cp1251"):
-            try:
-                return data.decode(enc)
-            except UnicodeDecodeError:
-                continue
-        return data.decode("utf-8", errors="replace")
-
-    out = decode(proc.stdout or b"")
-    err = decode(proc.stderr or b"")
-    text = out.strip()
-    if err.strip():
-        text += "\n[stderr] " + err.strip()
-    return text[:4000], proc.returncode
+    out = (proc.stdout or "").strip()
+    err = (proc.stderr or "").strip()
+    if err:
+        out = (out + "\n" + err).strip()
+    return out, proc.returncode
 
 
-def code_agent(client, description: str, target_dir: Path, max_fix: int = 3, progress=None):
-    """Пишет файл, запускает, при ошибке правит и запускает снова."""
-    slug = re.sub(r"[^\w\-]+", "_", description.strip().lower())[:32] or "app"
-    path = target_dir / f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}.py"
+def _code_name(description: str) -> str:
+    """Читаемое имя файла по смыслу запроса."""
+    low = description.lower()
+    pairs = [
+        ("игр", "game"), ("game", "game"),
+        ("калькул", "calculator"), ("calculator", "calculator"),
+        ("бот", "bot"), ("bot", "bot"),
+        ("сайт", "site"), ("site", "site"),
+        ("парсер", "parser"), ("parser", "parser"),
+        ("конвертер", "converter"),
+        ("таймер", "timer"), ("заметк", "notes"),
+        ("скрипт", "script"), ("script", "script"),
+        ("программ", "app"), ("приложени", "app"), ("app", "app"),
+    ]
+    for key, name in pairs:
+        if key in low:
+            return name
+    words = re.findall(r"[A-Za-z]{3,}", description)
+    return words[0].lower() if words else "app"
 
-    if progress:
-        progress("пишу код…")
+
+def bat_dir(conn) -> Path:
+    """Папка для .bat: «залупа» на диске, иначе домашняя или рабочий стол."""
+    raw = meta_get(conn, "dir_bat")
+    candidates = [Path(raw)] if raw else []
+    candidates.append(Path("C:/залупа"))
+    candidates.append(Path.home() / "залупа")
+    candidates.append(Path.home() / "Desktop" / "залупа")
+    for path in candidates:
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            probe = path / ".probe"
+            probe.write_text("x", encoding="utf-8")
+            probe.unlink(missing_ok=True)
+            return path
+        except OSError:
+            continue
+    return folder(conn, "code")
+
+
+def code_agent(
+    client: GigaChatClient,
+    description: str,
+    target_dir: Path,
+    max_fix: int = 3,
+    progress=None,
+) -> tuple:
+    """Пишет код, запускает его и исправляет ошибки по тексту вывода."""
+    notify = progress or (lambda message: None)
+    low = description.lower()
+    if "html" in low or "сайт" in low or "страниц" in low:
+        suffix = ".html"
+    elif "javascript" in low or "js" in low.split():
+        suffix = ".js"
+    elif "bat" in low or "bat-файл" in low:
+        suffix = ".bat"
+    else:
+        suffix = ".py"
+
+    target_dir = Path(target_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    path = target_dir / f"{_stamp()}-{_code_name(description)}{suffix}"
+
+    notify("пишу код…")
     ask_code(client, description, path)
 
-    last_output = ""
-    for attempt in range(max_fix + 1):
-        code = path.read_text(encoding="utf-8", errors="replace")
-        if "tkinter" in code or "input(" in code or "pygame" in code:
-            return path, "код сохранён; интерактивную или оконную программу запусти сам", True, attempt
+    attempts = 0
+    output = ""
+    ok = True
+    if suffix in (".py", ".js", ".bat"):
+        for attempts in range(max_fix + 1):
+            notify("запускаю…" if attempts == 0 else f"исправляю ошибку, попытка {attempts + 1}…")
+            output, code = run_script(path)
+            if code == 0:
+                break
+            if attempts == max_fix:
+                ok = False
+                break
+            current = path.read_text(encoding="utf-8", errors="replace")
+            fixed = client.complete(
+                [
+                    {"role": "system", "content": CODE_FIX_PROMPT},
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Файл {path.name} не работает.\n\n"
+                            f"Ошибка:\n{output[:3000]}\n\n"
+                            f"Код:\n{current[:12000]}\n\n"
+                            "Верни исправленный код целиком, без пояснений."
+                        ),
+                    },
+                ]
+            )
+            new_code = sanitize_code(clean_model_text(fixed), suffix)
+            if not new_code.strip():
+                ok = False
+                break
+            path.write_text(new_code, encoding="utf-8")
 
-        if progress:
-            progress("запускаю…")
-        last_output, code_rc = run_script(path)
-        if code_rc == 0:
-            return path, last_output or "выполнено без вывода", True, attempt
+    return path, output, ok, attempts
 
-        if attempt >= max_fix:
+def ask_code(client: GigaChatClient, description: str, target: Path, max_parts: int = 40) -> Path:
+    messages = [
+        {"role": "system", "content": CODE_PROMPT},
+        {"role": "user", "content": description},
+    ]
+    buffer = ""
+    for _ in range(max_parts):
+        text = clean_model_text(client.complete(messages))
+        if not text:
             break
-        if progress:
-            progress(f"исправляю ошибку, попытка {attempt + 2}…")
-        fix_messages = [
-            {"role": "system", "content": CODE_FIX_PROMPT},
-            {"role": "user", "content": (
-                f"Задача: {description}\n\nТекущий файл:\n{code[:12000]}\n\n"
-                f"Ошибка запуска:\n{last_output[:4000]}"
-            )},
+        if "END_OF_FILE" in text:
+            text = text.replace("END_OF_FILE", "").rstrip()
+        if text:
+            buffer += ("\n" if buffer else "") + text
+        if len(text) < 400:
+            break
+        messages = [
+            {"role": "system", "content": CODE_PROMPT},
+            {"role": "user", "content": description},
+            {"role": "assistant", "content": text[-4000:]},
+            {"role": "user", "content": "Продолжи файл ровно с места обрыва: без повторов, без пояснений. Если файл завершён — ответь END_OF_FILE."},
         ]
-        fixed = clean_model_text(client.complete(fix_messages))
-        if "END_OF_FILE" in fixed:
-            fixed = fixed.replace("END_OF_FILE", "").rstrip()
-        if fixed.strip():
-            path.write_text(fixed.rstrip() + "\n", encoding="utf-8")
 
-    return path, last_output or "не удалось запустить", False, max_fix
+    code = extract_code(buffer, target.suffix)
+    if not code.strip():
+        strict = client.complete(
+            [
+                {"role": "system", "content": "Ты пишешь готовый к запуску код. Ответь ТОЛЬКО кодом: без вступлений, пояснений и markdown."},
+                {"role": "user", "content": description},
+            ]
+        )
+        code = sanitize_code(clean_model_text(strict), target.suffix)
+    if not code.strip():
+        raise AgentError("Модель не вернула код — попробуй переформулировать запрос.")
 
+    prepared = sanitize_code(code, target.suffix)
+    if prepared.strip():
+        code = prepared
+
+    if target.suffix == ".py":
+        try:
+            compile(code, str(target), "exec")
+        except SyntaxError as exc:
+            fixed = client.complete(
+                [
+                    {"role": "system", "content": CODE_FIX_PROMPT},
+                    {"role": "user", "content": f"Верни только код без пояснений.\n\n{code[:14000]}\n\nОшибка: {exc}"},
+                ]
+            )
+            repaired = sanitize_code(clean_model_text(fixed), target.suffix)
+            if repaired.strip():
+                code = repaired
+            try:
+                compile(code, str(target), "exec")
+            except SyntaxError as second:
+                raise AgentError(f"Не удалось собрать код: {second}") from second
+
+    target.write_text(code.rstrip() + "\n", encoding="utf-8")
+    return target

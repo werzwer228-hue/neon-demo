@@ -21,7 +21,7 @@ from queue import Empty, Queue
 from typing import Any, Dict, List, Optional
 
 import files_tool
-from gigachat_tools import folder, parse_json_block
+from gigachat_tools import bat_dir, folder, parse_json_block
 from gigachat_agent import (
     BUILTIN_CREDENTIALS,
     AgentError,
@@ -145,6 +145,26 @@ def find_hwnd(title: str) -> int:
     return int(found[0]) if found else 0
 
 
+def resource_path(*parts: str) -> Path:
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    return base.joinpath(*parts)
+
+
+def set_window_icon(hwnd: int) -> None:
+    if not hwnd or os.name != "nt":
+        return
+    icon = resource_path("assets", "app.ico")
+    if not icon.exists():
+        return
+    image_icon = 1
+    load_from_file = 0x10
+    wm_seticon = 0x80
+    for big, size in ((1, 32), (0, 16)):
+        handle = USER32.LoadImageW(0, str(icon), image_icon, size, size, load_from_file)
+        if handle:
+            USER32.SendMessageW(hwnd, wm_seticon, big, handle)
+
+
 def apply_alpha(hwnd: int, alpha: float) -> bool:
     if not hwnd or os.name != "nt":
         return False
@@ -163,6 +183,7 @@ def alpha_watcher() -> None:
         time.sleep(0.5)
     STATE["hwnd"] = hwnd
     if hwnd:
+        set_window_icon(hwnd)
         apply_alpha(hwnd, STATE["alpha"])
 
 
@@ -361,7 +382,13 @@ class Api:
         self.busy = True
         low = text.lower()
 
-        if re.search(CODE_RE, low):
+        pasted = bool(
+            re.search(
+                r"Traceback \(most recent call last\)|SyntaxError|C:\\\\Users\\\\|^\s*>>> ",
+                text,
+            )
+        )
+        if re.search(CODE_RE, low) and not pasted:
             threading.Thread(target=self._run_code_agent, args=(text, draft_id), daemon=True).start()
             return {"ok": True}
 
@@ -398,7 +425,6 @@ class Api:
         blocks = pattern.findall(answer)
         if not blocks:
             return answer
-        target = folder(conn, "code")
         saved = []
         for idx, (lang, body) in enumerate(blocks, 1):
             ext = {
@@ -408,6 +434,7 @@ class Api:
                 "csharp": ".cs", "cs": ".cs", "java": ".java", "typescript": ".ts",
                 "ts": ".ts", "text": ".txt", "": ".txt",
             }.get((lang or "").lower(), ".txt")
+            target = bat_dir(conn) if ext == ".bat" else folder(conn, "code")
             name = time.strftime("%Y%m%d-%H%M%S") + f"-{idx}" + ext
             path = target / name
             try:
@@ -512,7 +539,7 @@ class Api:
         try:
             from gigachat_tools import code_agent, folder
 
-            target = folder(conn, "code")
+            target = bat_dir(conn) if "bat" in text.lower() else folder(conn, "code")
             self.events.put(("stage", "пишу код…"))
 
             def progress(message: str) -> None:
@@ -722,6 +749,51 @@ class Api:
             "steps": [{"text": s, "done": i in done} for i, s in enumerate(steps)],
         }
 
+
+    def _chat_messages(self, conn, rows) -> List[Dict[str, str]]:
+        clean = [(role, content) for role, content in rows if role in ("user", "assistant") and content]
+        total = sum(len(content) for _, content in clean)
+        if total <= 120_000:
+            return [{"role": role, "content": content} for role, content in clean]
+
+        tail: List[Dict[str, str]] = []
+        size = 0
+        cut = len(clean)
+        for idx in range(len(clean) - 1, -1, -1):
+            role, content = clean[idx]
+            if tail and size + len(content) > 84_000:
+                cut = idx + 1
+                break
+            tail.append({"role": role, "content": content})
+            size += len(content)
+        tail.reverse()
+        older = clean[:cut]
+
+        summary = meta_get(conn, f"chat_summary_{self.current}")
+        if not summary and older:
+            joined = "\n".join(f"{role}: {content[:600]}" for role, content in older)[:20000]
+            try:
+                summary = self.client.complete(
+                    [
+                        {
+                            "role": "system",
+                            "content": "Сожми переписку в короткое резюме: о чём договорились, что уже сделано, важные детали, имена и пути. До 200 слов, без воды.",
+                        },
+                        {"role": "user", "content": joined},
+                    ]
+                ).strip()
+            except Exception:  # noqa: BLE001
+                summary = ""
+            if summary:
+                meta_set(conn, f"chat_summary_{self.current}", summary)
+                conn.commit()
+
+        result: List[Dict[str, str]] = []
+        if summary:
+            result.append({"role": "system", "content": "Раньше в этом чате: " + summary})
+        result.extend(tail)
+        return result
+
     def _run_chat(self, text: str, draft_id: int) -> None:
         conn = open_db()
         chunks: List[str] = []
@@ -731,9 +803,7 @@ class Api:
                 (self.current, draft_id),
             ).fetchall()
             messages = [{"role": "system", "content": self._system()}]
-            for role, content in rows:
-                if role in ("user", "assistant") and content:
-                    messages.append({"role": role, "content": content})
+            messages.extend(self._chat_messages(conn, rows))
 
             last_save = 0.0
 
