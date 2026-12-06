@@ -27,6 +27,7 @@ ACCENT2 = "#b45cff"
 DESK = Path.home() / "Desktop"
 IMAGES_DIR = DESK / "картинки о канцепте"
 BUNDLED_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "shell_ui" / "concept"
+AUDIO_NAME = "обучение.mp3"
 STATE = Path(os.environ.get("APPDATA", str(Path.home()))) / "AnimeShell" / "intro.json"
 SECONDS = int(os.environ.get("INTRO_SECONDS", "60"))
 
@@ -116,6 +117,7 @@ class Intro(tk.Tk):
         self.bind("<Control-Shift-Escape>", lambda e: self.open_taskmgr())
         self._load_images()
         self._build()
+        self._play_audio()
         self._hook_keyboard()
         self._watch_taskmgr()
         self.after(1000, self._tick)
@@ -239,6 +241,34 @@ class Intro(tk.Tk):
         except Exception:
             self.hook = None
 
+
+    def _play_audio(self) -> None:
+        """Красивый голос рассказывает про оболочку, пока идёт отсчёт."""
+        try:
+            path = None
+            for folder in (IMAGES_DIR, BUNDLED_DIR):
+                candidate = folder / AUDIO_NAME
+                if candidate.exists():
+                    path = candidate
+                    break
+            if not path:
+                return
+            winmm = ctypes.windll.winmm
+            winmm.mciSendStringW(f'open "{path}" type mpegvideo alias introsnd', None, 0, 0)
+            winmm.mciSendStringW("setaudio introsnd volume to 850", None, 0, 0)
+            winmm.mciSendStringW("play introsnd", None, 0, 0)
+            self._winmm = winmm
+        except Exception:
+            self._winmm = None
+
+    def _stop_audio(self) -> None:
+        try:
+            if getattr(self, "_winmm", None):
+                self._winmm.mciSendStringW("stop introsnd", None, 0, 0)
+                self._winmm.mciSendStringW("close introsnd", None, 0, 0)
+        except Exception:
+            pass
+
     def _unhook(self) -> None:
         try:
             if self.hook:
@@ -273,6 +303,7 @@ class Intro(tk.Tk):
     # ---------- завершение
 
     def finish(self) -> None:
+        self._stop_audio()
         self._unhook()
         try:
             STATE.parent.mkdir(parents=True, exist_ok=True)
