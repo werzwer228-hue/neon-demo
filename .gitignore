@@ -15,3 +15,6 @@ build-setup/
 
 build-tui/
 
+
+.venv-srv/
+apk-out/
