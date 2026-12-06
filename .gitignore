@@ -8,3 +8,7 @@ dist/
 dist-personal/
 __pycache__/
 *.pyc
+
+build-setup/
+*.spec
+
