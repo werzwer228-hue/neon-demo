@@ -321,7 +321,19 @@ def ui(name: str) -> str:
     return str(base / "shell_ui" / name)
 
 
+
+def maybe_intro() -> None:
+    """Первый запуск: полноэкранная инструкция с блокировкой выхода на 30 секунд."""
+    try:
+        from anime_intro import Intro, SECONDS, should_show
+
+        if should_show():
+            Intro(SECONDS).mainloop()
+    except Exception:
+        pass
+
 def main() -> int:
+    maybe_intro()
     api = Api()
     width = USER32.GetSystemMetrics(0)
     height = USER32.GetSystemMetrics(1)
