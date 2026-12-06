@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>AnimeShell Menu</title>
+<style>
+  :root{--accent:#ff5fa2;--accent2:#b45cff;--ease:cubic-bezier(.22,1,.36,1)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#1b0c17;overflow:hidden;
+    font-family:"Segoe UI",system-ui,sans-serif;color:#f9eaf3;
+    -webkit-font-smoothing:antialiased}
+  body{padding:10px}
+  .panel{
+    height:100%;display:flex;flex-direction:column;border-radius:22px;padding:16px;
+    background:
+      radial-gradient(circle at 20% 0%,rgba(255,95,162,.22),transparent 55%),
+      linear-gradient(160deg,rgba(58,24,46,.96),rgba(24,9,19,.98));
+    border:1px solid rgba(255,255,255,.16);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.18);
+  }
+  h1{font:800 20px/1 "Segoe UI";color:var(--accent);margin-bottom:2px}
+  .who{font:400 11px/1 "Segoe UI";color:#c79ab4;margin-bottom:12px}
+  .search{
+    height:42px;padding:0 14px;border-radius:12px;
+    background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);
+    color:#f9eaf3;font:400 13px "Segoe UI";outline:none;width:100%;
+  }
+  .search:focus{background:rgba(255,255,255,.16)}
+  .list{margin-top:10px;overflow:auto;display:flex;flex-direction:column;gap:4px;flex:1}
+  .item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:11px;
+    cursor:pointer;font:400 13px "Segoe UI";transition:background .18s var(--ease),transform .18s var(--ease)}
+  .item:hover{background:rgba(255,95,162,.28);transform:translateX(3px)}
+  .dot{width:22px;height:22px;border-radius:7px;flex:0 0 auto;display:grid;place-items:center;
+    background:linear-gradient(140deg,var(--accent),var(--accent2));color:#1a0713;
+    font:700 11px/1 "Segoe UI"}
+  .power{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;
+    padding-top:12px;border-top:1px solid rgba(255,255,255,.12)}
+  .btn{height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.16);
+    background:rgba(255,255,255,.09);color:#f9eaf3;cursor:pointer;
+    font:600 12px "Segoe UI";transition:transform .18s var(--ease),background .18s var(--ease)}
+  .btn:hover{transform:translateY(-1px);background:rgba(255,255,255,.18)}
+  .btn:active{transform:scale(.97)}
+  .btn.danger{background:rgba(255,80,80,.2);border-color:rgba(255,120,120,.38)}
+  .btn.danger:hover{background:rgba(255,80,80,.34)}
+  .btn.accent{background:linear-gradient(140deg,var(--accent),var(--accent2));
+    color:#1a0713;border-color:transparent}
+</style>
+</head>
+<body>
+  <div class="panel">
+    <h1>anime shell</h1>
+    <div class="who" id="who"></div>
+    <input class="search" id="search" placeholder="поиск программ…" autocomplete="off">
+    <div class="list" id="list"></div>
+    <div class="power">
+      <button class="btn" data-shell="lock">заблокировать</button>
+      <button class="btn" data-shell="settings">настройки</button>
+      <button class="btn" id="restartShell">перезапустить оболочку</button>
+      <button class="btn" data-shell="taskmgr">диспетчер</button>
+      <button class="btn danger" data-shell="restart">перезапустить ПК</button>
+      <button class="btn danger" data-shell="shutdown">выключить</button>
+    </div>
+  </div>
+
+<script>
+  const api = () => window.pywebview && window.pywebview.api;
+  const list = document.getElementById('list');
+  const search = document.getElementById('search');
+  let apps = [];
+
+  function render(filter) {
+    const needle = (filter || '').toLowerCase().trim();
+    list.innerHTML = '';
+    const fragment = document.createDocumentFragment();
+    let shown = 0;
+    for (const app of apps) {
+      if (needle && !app.name.toLowerCase().includes(needle)) continue;
+      if (shown++ > 300) break;
+      const row = document.createElement('div');
+      row.className = 'item';
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      dot.textContent = app.name.slice(0, 1).toUpperCase();
+      const label = document.createElement('span');
+      label.textContent = app.name;
+      row.append(dot, label);
+      row.addEventListener('click', async () => {
+        await api().launch(app.path);
+        await api().hide_menu();
+      });
+      fragment.appendChild(row);
+    }
+    if (!shown) {
+      const empty = document.createElement('div');
+      empty.className = 'item';
+      empty.textContent = 'ничего не найдено';
+      fragment.appendChild(empty);
+    }
+    list.appendChild(fragment);
+  }
+
+  search.addEventListener('input', () => render(search.value));
+  search.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') api().hide_menu();
+    if (e.key === 'Enter') list.querySelector('.item')?.click();
+  });
+
+  document.querySelectorAll('[data-shell]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      await api().shell(button.dataset.shell);
+      await api().hide_menu();
+    });
+  });
+
+  document.getElementById('restartShell').addEventListener('click', async () => {
+    await api().restart_shell();
+  });
+
+  async function init() {
+    const a = api();
+    if (!a) return;
+    try {
+      const s = await a.settings();
+      if (s.accent) document.documentElement.style.setProperty('--accent', s.accent);
+      if (s.accent2) document.documentElement.style.setProperty('--accent2', s.accent2);
+      const who = await a.apps();
+      apps = who || [];
+      document.getElementById('who').textContent = 'программ: ' + apps.length;
+      render('');
+      setTimeout(() => search.focus(), 60);
+    } catch (e) {
+      document.getElementById('who').textContent = 'ошибка загрузки';
+    }
+  }
+
+  window.addEventListener('pywebviewready', init);
+  setTimeout(init, 700);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') api()?.hide_menu();
+  });
+</script>
+</body>
+</html>
