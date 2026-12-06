@@ -1,0 +1,61 @@
+﻿**********************
+Начало записи сценария Windows PowerShell
+Время начала: 20261206161116
+Имя пользователя: KOMPUTER\Лев
+Запуск от имени пользователя: KOMPUTER\Лев
+Имя конфигурации: 
+Компьютер: KOMPUTER (Microsoft Windows NT 10.0.19045.0)
+Ведущее приложение: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Users\Лев\Documents\MultiTool\HomeChats\Chat-3\neon-demo\ExtremeGaming.ps1
+ИД процесса: 9824
+PSVersion: 5.1.19041.7417
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.19041.7417
+BuildVersion: 10.0.19041.7417
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+=== Экстремальный режим ===
+состояние сохранено: C:\Users\Лев\Documents\MultiTool\HomeChats\Chat-3\neon-demo\extreme-gaming-state.json
+Чищу автозапуск…
+  убран из автозапуска: Steam
+  убран из автозапуска: Discord
+  убран из автозапуска: EADM
+  убран из автозапуска: RobloxPlayerBeta
+  убран из автозапуска: OneDrive
+  убран из автозапуска: Lync
+Выключаю службы…
+  выкл: wuauserv
+  выкл: UsoSvc
+  выкл: BITS
+PS>TerminatingError(Set-Service): "Выполнение команды остановлено, так как привилегированной переменной "ErrorActionPreference" или общему параметру присвоено значение Stop: Не удается настроить службу "Служба Medic центра обновления Windows (WaaSMedicSvc)" из-за следующей ошибки: Отказано в доступе"
+  не удалось: WaaSMedicSvc — Не удается настроить службу "Служба Medic центра обновления Windows (WaaSMedicSvc)" из-за следующей ошибки: Отказано в доступе
+  выкл: XblAuthManager
+  выкл: XblGameSave
+  выкл: XboxNetApiSvc
+  выкл: XboxGipSvc
+  выкл: edgeupdate
+  выкл: edgeupdatem
+  выкл: InstallService
+PS>TerminatingError(Set-Service): "Выполнение команды остановлено, так как привилегированной переменной "ErrorActionPreference" или общему параметру присвоено значение Stop: Не удается настроить службу "Брокер времени (TimeBrokerSvc)" из-за следующей ошибки: Отказано в доступе"
+  не удалось: TimeBrokerSvc — Не удается настроить службу "Брокер времени (TimeBrokerSvc)" из-за следующей ошибки: Отказано в доступе
+  выкл: BcastDVRUserService
+  выкл: WSearch
+  выкл: SysMain
+  выкл: WerSvc
+PS>TerminatingError(Set-Service): "Выполнение команды остановлено, так как привилегированной переменной "ErrorActionPreference" или общему параметру присвоено значение Stop: Не удается настроить службу "Оптимизация доставки (DoSvc)" из-за следующей ошибки: Отказано в доступе"
+  не удалось: DoSvc — Не удается настроить службу "Оптимизация доставки (DoSvc)" из-за следующей ошибки: Отказано в доступе
+  выкл: WpnService
+  выкл: dmwappushservice
+  выкл: DiagTrack
+Удаляю лишние приложения…
+  удалено: Microsoft.OutlookForWindows
+  удалено: Microsoft.Windows.DevHome
+
+Готово. Меню «Пуск» красится отдельно — см. AnimeStart.ps1.
+Откат служб: .\ExtremeGaming.ps1 -Rollback
+**********************
+Конец записи протокола Windows PowerShell
+Время окончания: 20261206161125
+**********************

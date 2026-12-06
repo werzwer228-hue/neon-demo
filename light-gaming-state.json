@@ -1,0 +1,144 @@
+﻿{
+    "saved":  "2026-12-06T15:53:55",
+    "tasks":  [
+
+              ],
+    "os":  "Майкрософт Windows 10 Pro",
+    "services":  [
+                     {
+                         "status":  "Stopped",
+                         "name":  "dmwappushservice",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "DiagTrack",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "WSearch",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "MapsBroker",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "lfsvc",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "PhoneSvc",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "PrintNotify",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "RemoteRegistry",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "seclogon",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "SEMgrSvc",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "SharedAccess",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "SNMPTRAP",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "stisvc",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "wisvc",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "WalletService",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "WbioSrvc",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "TermService",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "PcaSvc",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "DPS",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "WdiServiceHost",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "SDRSVC",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "VSS",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "swprv",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "hidserv",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "NcaSvc",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "DoSvc",
+                         "start":  "Manual"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "WpnService",
+                         "start":  "Disabled"
+                     }
+                 ]
+}

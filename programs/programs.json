@@ -78,5 +78,45 @@
     "version": "4.1",
     "size": "35,9 МБ",
     "date": "2026-12-06"
+  },
+  {
+    "title": "Anime Explorer",
+    "url": "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/AnimeExplorer.exe",
+    "icon": "assets/icons/agent.jpg",
+    "description": "Свой проводник в аниме-стиле: папки, поиск, быстрые места, переименование и удаление.",
+    "details": "Отдельное приложение, не подменяет системный explorer.exe. Слева быстрые папки, сверху адресная строка и поиск, папки подсвечены розовым. Правый клик: открыть, переименовать, копировать путь, удалить с подтверждением.",
+    "version": "1.0",
+    "size": "9,8 МБ",
+    "date": "2026-12-06"
+  },
+  {
+    "title": "AnimeShell (оболочка)",
+    "url": "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/AnimeShell.exe",
+    "icon": "assets/icons/agent.jpg",
+    "description": "Своя оболочка: панель задач с часами, меню программ и аниме-оформление.",
+    "details": "Панель задач снизу: кнопка меню, навигация, быстрые программы, часы и дата. Меню с поиском по 110 установленным программам, плавный выезд снизу. Настройки: акцент, прозрачность, высота панели, иконки, анимации.",
+    "version": "1.0",
+    "size": "17,6 МБ",
+    "date": "2026-12-06"
+  },
+  {
+    "title": "AnimeShell Setup",
+    "url": "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/AnimeShellSetup.exe",
+    "icon": "assets/icons/agent.jpg",
+    "description": "Установщик оболочки: протестировать, заменить explorer.exe (с сохранением старого) и вернуть Windows.",
+    "details": "Четыре кнопки: «Протестить» — запускает оболочку поверх Windows; «Заменить» — прописывает AnimeShell в Winlogon, старое значение сохраняется в shell-state.json; «Вернуть Windows» — возвращает explorer.exe; «Заменить файл» — переименовывает C:\\Windows\\explorer.exe в explorer_backup.exe и кладёт свой (агрессивно, с подтверждением).",
+    "version": "1.0",
+    "size": "36,8 МБ",
+    "date": "2026-12-06"
+  },
+  {
+    "title": "AnimeSettings (настройки)",
+    "url": "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/AnimeSettings.exe",
+    "icon": "assets/icons/agent.jpg",
+    "description": "Приложение настроек оболочки: цвета, прозрачность, стекло, высота панели, анимации, иконки.",
+    "details": "Акцент и второй цвет через палитру, ползунок прозрачности 60–100%, высота панели 44–80, переключатели стекла, анимаций и иконок. Сохраняет %APPDATA%\\AnimeShell\\config.json, кнопки «сохранить», «протестить», «сбросить».",
+    "version": "1.0",
+    "size": "9,8 МБ",
+    "date": "2026-12-06"
   }
 ]

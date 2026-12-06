@@ -1,0 +1,99 @@
+﻿**********************
+Начало записи сценария Windows PowerShell
+Время начала: 20261206155354
+Имя пользователя: KOMPUTER\Лев
+Запуск от имени пользователя: KOMPUTER\Лев
+Имя конфигурации: 
+Компьютер: KOMPUTER (Microsoft Windows NT 10.0.19045.0)
+Ведущее приложение: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Users\Лев\Documents\MultiTool\HomeChats\Chat-3\neon-demo\LightGamingMode.ps1
+ИД процесса: 11816
+PSVersion: 5.1.19041.7417
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.19041.7417
+BuildVersion: 10.0.19041.7417
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+=== Легковесный игровой режим Windows 10 ===
+Сначала точка восстановления (если восстановление включено)…
+PS>TerminatingError(Checkpoint-Computer): "Выполнение команды остановлено, так как привилегированной переменной "ErrorActionPreference" или общему параметру присвоено значение Stop: Не удается выполнить команду из-за следующей ошибки: невозможно запустить службу, так как она отключена или с ней не связаны включенные устройства."
+точку восстановления создать не вышло (часто отключено) — состояние служб сохранено в JSON
+Состояние сохранено: C:\Users\Лев\Documents\MultiTool\HomeChats\Chat-3\neon-demo\light-gaming-state.json
+
+Отключаю службы…
+  выкл: dmwappushservice — телеметрия
+  выкл: DiagTrack — телеметрия
+  выкл: WSearch — индексация поиска (грузит диск)
+  выкл: MapsBroker — карты
+  выкл: lfsvc — геолокация
+  выкл: PhoneSvc — телефония
+  выкл: PrintNotify — уведомления принтеров
+  выкл: RemoteRegistry — удалённый реестр
+  выкл: seclogon — вторичный вход
+  выкл: SEMgrSvc — оплата NFC
+  выкл: SharedAccess — общий доступ к интернету
+  выкл: SNMPTRAP — SNMP
+  выкл: stisvc — сканер/камера (сканы изображений)
+  выкл: wisvc — Windows Insider
+  выкл: WalletService — кошелёк
+  выкл: WbioSrvc — биометрия (если входишь по отпечатку — не отключай)
+  выкл: TermService — удалённый рабочий стол
+  выкл: PcaSvc — советник по совместимости
+  выкл: DPS — диагностика проблем
+  выкл: WdiServiceHost — диагностика проблем
+  выкл: SDRSVC — резервное копирование
+  выкл: VSS — теневая копия (точки восстановления не создаются, пока выключена)
+  выкл: swprv — теневая копия
+  выкл: hidserv — сенсорные кнопки
+  выкл: NcaSvc — помощник по сети
+PS>TerminatingError(Set-Service): "Выполнение команды остановлено, так как привилегированной переменной "ErrorActionPreference" или общему параметру присвоено значение Stop: Не удается настроить службу "Оптимизация доставки (DoSvc)" из-за следующей ошибки: Отказано в доступе"
+  не удалось DoSvc: Не удается настроить службу "Оптимизация доставки (DoSvc)" из-за следующей ошибки: Отказано в доступе
+  выкл: WpnService — уведомления
+
+Отключаю задачи телеметрии…
+PS>TerminatingError(Disable-ScheduledTask): "Выполнение команды остановлено, так как привилегированной переменной "ErrorActionPreference" или общему параметру присвоено значение Stop: Не удается найти указанный файл.
+"
+  задача пропущена: \Microsoft\Windows\Application Experience\ProgramDataUpdater
+PS>TerminatingError(Disable-ScheduledTask): "Выполнение команды остановлено, так как привилегированной переменной "ErrorActionPreference" или общему параметру присвоено значение Stop: Не удается найти указанный файл.
+"
+  задача пропущена: \Microsoft\Windows\Application Experience\StartupAppTask
+PS>TerminatingError(Disable-ScheduledTask): "Выполнение команды остановлено, так как привилегированной переменной "ErrorActionPreference" или общему параметру присвоено значение Stop: Не удается найти указанный файл.
+"
+  задача пропущена: \Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser
+PS>TerminatingError(Disable-ScheduledTask): "Выполнение команды остановлено, так как привилегированной переменной "ErrorActionPreference" или общему параметру присвоено значение Stop: Не удается найти указанный файл.
+"
+  задача пропущена: \Microsoft\Windows\Customer Experience Improvement Program\Consolidator
+PS>TerminatingError(Disable-ScheduledTask): "Выполнение команды остановлено, так как привилегированной переменной "ErrorActionPreference" или общему параметру присвоено значение Stop: Не удается найти указанный файл.
+"
+  задача пропущена: \Microsoft\Windows\Customer Experience Improvement Program\UsbCeip
+  задача выкл: \Microsoft\Windows\Feedback\Siuf\DmClient
+  задача выкл: \Microsoft\Windows\Feedback\Siuf\DmClientOnScenarioDownload
+PS>TerminatingError(Disable-ScheduledTask): "Выполнение команды остановлено, так как привилегированной переменной "ErrorActionPreference" или общему параметру присвоено значение Stop: Не удается найти указанный файл.
+"
+  задача пропущена: \Microsoft\Windows\Autochk\Proxy
+  задача выкл: \Microsoft\Windows\CloudExperienceHost\CreateObjectTask
+PS>TerminatingError(Disable-ScheduledTask): "Выполнение команды остановлено, так как привилегированной переменной "ErrorActionPreference" или общему параметру присвоено значение Stop: Не удается найти указанный файл.
+"
+  задача пропущена: \Microsoft\Windows\DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector
+PS>TerminatingError(Disable-ScheduledTask): "Выполнение команды остановлено, так как привилегированной переменной "ErrorActionPreference" или общему параметру присвоено значение Stop: Не удается найти указанный файл.
+"
+  задача пропущена: \Microsoft\Windows\Maintenance\WinSAT
+
+Оформление и производительность…
+
+схема питания: максимальная производительность
+
+
+
+обои рабочего стола обновлены
+оформление: эффекты и прозрачность выключены, игровой режим включён
+
+Готово. Перезагрузка обязательна.
+Откат в любой момент: .\LightGamingMode.ps1 -Rollback
+Проверить без изменений: .\LightGamingMode.ps1 -WhatIfOnly
+**********************
+Конец записи протокола Windows PowerShell
+Время окончания: 20261206155408
+**********************

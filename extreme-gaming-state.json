@@ -1,0 +1,160 @@
+﻿{
+    "apps":  [
+                 "Microsoft.Windows.CloudExperienceHost",
+                 "Microsoft.BioEnrollment",
+                 "Microsoft.Windows.OOBENetworkConnectionFlow",
+                 "Microsoft.AAD.BrokerPlugin",
+                 "Microsoft.Windows.OOBENetworkCaptivePortal",
+                 "MicrosoftWindows.Client.CBS",
+                 "MicrosoftWindows.UndockedDevKit",
+                 "Microsoft.Windows.StartMenuExperienceHost",
+                 "Microsoft.Windows.ShellExperienceHost",
+                 "windows.immersivecontrolpanel",
+                 "Windows.PrintDialog",
+                 "Windows.CBSPreview",
+                 "NcsiUwpApp",
+                 "Microsoft.XboxGameCallableUI",
+                 "Microsoft.Windows.XGpuEjectDialog",
+                 "Microsoft.Windows.PinningConfirmationDialog",
+                 "Microsoft.Windows.CapturePicker",
+                 "Microsoft.Windows.AssignedAccessLockApp",
+                 "Microsoft.Windows.Apprep.ChxApp",
+                 "Microsoft.Win32WebViewHost",
+                 "Microsoft.LockApp",
+                 "Microsoft.CredDialogHost",
+                 "Microsoft.AsyncTextService",
+                 "Microsoft.AccountsControl",
+                 "F46D4000-FD22-4DB4-AC8E-4E1DDDE828FE",
+                 "E2A4F912-2574-4A75-9BB0-0D023378592B",
+                 "Microsoft.OutlookForWindows",
+                 "Microsoft.Windows.DevHome",
+                 "Microsoft.Windows.Search",
+                 "Microsoft.UI.Xaml.2.8",
+                 "Microsoft.VCLibs.140.00.UWPDesktop",
+                 "Microsoft.VCLibs.140.00"
+             ],
+    "saved":  "2026-12-06T16:11:16",
+    "startup":  [
+                    {
+                        "command":  "\"C:\\Program Files (x86)\\Steam\\steam.exe\" -silent",
+                        "name":  "Steam"
+                    },
+                    {
+                        "command":  "\"C:\\Users\\Лев\\AppData\\Local\\Discord\\Discord.exe\" --processStart Discord.exe --process-start-args \"--start-inactive\"",
+                        "name":  "Discord"
+                    },
+                    {
+                        "command":  "\"C:\\Program Files\\Electronic Arts\\EA Desktop\\EA Desktop\\EALauncher.exe\" -silentOs",
+                        "name":  "EADM"
+                    },
+                    {
+                        "command":  "\"C:\\Program Files\\Roblox\\Versions\\version-a6be0dc9d0dd480e\\RobloxPlayerBeta.exe\" --launch-to-tray",
+                        "name":  "RobloxPlayerBeta"
+                    },
+                    {
+                        "command":  "\"C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe\" /background",
+                        "name":  "OneDrive"
+                    },
+                    {
+                        "command":  "\"C:\\Program Files\\Microsoft Office\\root\\Office16\\lync.exe\" /fromrunkey",
+                        "name":  "Lync"
+                    }
+                ],
+    "services":  [
+                     {
+                         "status":  "Stopped",
+                         "name":  "wuauserv",
+                         "start":  "Manual"
+                     },
+                     {
+                         "status":  "Running",
+                         "name":  "UsoSvc",
+                         "start":  "Auto"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "BITS",
+                         "start":  "Manual"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "WaaSMedicSvc",
+                         "start":  "Manual"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "XblAuthManager",
+                         "start":  "Manual"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "XblGameSave",
+                         "start":  "Manual"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "XboxNetApiSvc",
+                         "start":  "Manual"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "XboxGipSvc",
+                         "start":  "Manual"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "edgeupdate",
+                         "start":  "Auto"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "edgeupdatem",
+                         "start":  "Manual"
+                     },
+                     {
+                         "status":  "Running",
+                         "name":  "InstallService",
+                         "start":  "Manual"
+                     },
+                     {
+                         "status":  "Running",
+                         "name":  "TimeBrokerSvc",
+                         "start":  "Manual"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "WSearch",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "SysMain",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "WerSvc",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "DoSvc",
+                         "start":  "Manual"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "WpnService",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "dmwappushservice",
+                         "start":  "Disabled"
+                     },
+                     {
+                         "status":  "Stopped",
+                         "name":  "DiagTrack",
+                         "start":  "Disabled"
+                     }
+                 ]
+}
