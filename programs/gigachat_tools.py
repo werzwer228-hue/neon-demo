@@ -673,3 +673,86 @@ def smart_image(client: GigaChatClient, prompt: str, target_dir: Path, width: in
     except Exception:
         return _local_art(prompt, target, width, height)
 
+CODE_FIX_PROMPT = (
+    "Ты исправляешь код по тексту ошибки. Верни ТОЛЬКО полный исправленный файл без markdown "
+    "и без пояснений. Не сокращай и не оставляй заглушек."
+)
+
+
+def run_script(path: Path, timeout: int = 90):
+    import subprocess as sp
+    import sys as _sys
+
+    ext = path.suffix.lower()
+    if ext == ".py":
+        cmd = [_sys.executable, str(path)]
+    elif ext == ".bat" or ext == ".cmd":
+        cmd = ["cmd", "/c", str(path)]
+    elif ext == ".js":
+        cmd = ["node", str(path)]
+    else:
+        return "", 0
+
+    try:
+        proc = sp.run(cmd, capture_output=True, timeout=timeout, cwd=str(path.parent))
+    except sp.TimeoutExpired:
+        return f"остановлено по таймауту {timeout} c (похоже, программа ждёт ввода или висит)", 124
+    except OSError as exc:
+        return f"не запустилось: {exc}", 1
+
+    def decode(data: bytes) -> str:
+        for enc in ("utf-8", "cp866", "cp1251"):
+            try:
+                return data.decode(enc)
+            except UnicodeDecodeError:
+                continue
+        return data.decode("utf-8", errors="replace")
+
+    out = decode(proc.stdout or b"")
+    err = decode(proc.stderr or b"")
+    text = out.strip()
+    if err.strip():
+        text += "\n[stderr] " + err.strip()
+    return text[:4000], proc.returncode
+
+
+def code_agent(client, description: str, target_dir: Path, max_fix: int = 3, progress=None):
+    """Пишет файл, запускает, при ошибке правит и запускает снова."""
+    slug = re.sub(r"[^\w\-]+", "_", description.strip().lower())[:32] or "app"
+    path = target_dir / f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}.py"
+
+    if progress:
+        progress("пишу код…")
+    ask_code(client, description, path)
+
+    last_output = ""
+    for attempt in range(max_fix + 1):
+        code = path.read_text(encoding="utf-8", errors="replace")
+        if "tkinter" in code or "input(" in code or "pygame" in code:
+            return path, "код сохранён; интерактивную или оконную программу запусти сам", True, attempt
+
+        if progress:
+            progress("запускаю…")
+        last_output, code_rc = run_script(path)
+        if code_rc == 0:
+            return path, last_output or "выполнено без вывода", True, attempt
+
+        if attempt >= max_fix:
+            break
+        if progress:
+            progress(f"исправляю ошибку, попытка {attempt + 2}…")
+        fix_messages = [
+            {"role": "system", "content": CODE_FIX_PROMPT},
+            {"role": "user", "content": (
+                f"Задача: {description}\n\nТекущий файл:\n{code[:12000]}\n\n"
+                f"Ошибка запуска:\n{last_output[:4000]}"
+            )},
+        ]
+        fixed = clean_model_text(client.complete(fix_messages))
+        if "END_OF_FILE" in fixed:
+            fixed = fixed.replace("END_OF_FILE", "").rstrip()
+        if fixed.strip():
+            path.write_text(fixed.rstrip() + "\n", encoding="utf-8")
+
+    return path, last_output or "не удалось запустить", False, max_fix
+

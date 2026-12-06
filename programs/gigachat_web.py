@@ -41,6 +41,8 @@ except ImportError:
 
 ACTION_RE = r"(установи|поставь|запусти|выполни|проверь|обнови|скачай|удали|перенеси|скопируй|создай|исправь|починь|не работает|не запускается|запускается)"
 
+CODE_RE = r"(напиши|сделай|создай|сгенерируй|накоди).*(калькулятор|игр|скрипт|бот|сайт|приложени|парсер|конвертер|программ|таймер|заметк)"
+
 PATTERNS = [
     ("table", r"таблиц|таблич|xlsx|эксел|сводк"),
     ("slides", r"презентац|слайд|pptx"),
@@ -359,6 +361,10 @@ class Api:
         self.busy = True
         low = text.lower()
 
+        if re.search(CODE_RE, low):
+            threading.Thread(target=self._run_code_agent, args=(text, draft_id), daemon=True).start()
+            return {"ok": True}
+
         if meta_get(self.conn, "shell_enabled") == "1" and re.match(ACTION_RE, text, re.IGNORECASE):
             threading.Thread(target=self._run_act, args=(text, draft_id), daemon=True).start()
             return {"ok": True}
@@ -499,6 +505,33 @@ class Api:
         self.conn.execute("UPDATE chats SET updated = ? WHERE id = ?", (now, self.current))
         self.conn.commit()
         self.last_sent = None
+
+
+    def _run_code_agent(self, text: str, draft_id: int) -> None:
+        conn = open_db()
+        try:
+            from gigachat_tools import code_agent, folder
+
+            target = folder(conn, "code")
+            self.events.put(("stage", "пишу код…"))
+
+            def progress(message: str) -> None:
+                self.events.put(("stage", message))
+
+            path, output, ok, attempts = code_agent(self.client, text, target, 3, progress)
+            self._log("код: " + path.name, "ok" if ok else "fail")
+            reply = (
+                f"файл: {path}\n"
+                f"попыток: {attempts + 1}\n"
+                f"статус: {'работает' if ok else 'есть ошибки'}\n\n"
+                f"{output}"
+            )
+            self.events.put(("stage", "готово"))
+            self._finish_local(conn, draft_id, reply)
+        except Exception as exc:  # noqa: BLE001
+            self.events.put(("error", f"{type(exc).__name__}: {exc}"))
+        finally:
+            conn.close()
 
     def _run_act(self, text: str, draft_id: int) -> None:
         conn = open_db()
