@@ -320,6 +320,8 @@ class Api:
                 self.busy = False
             elif kind == "tool":
                 payload["tool"] = value
+            elif kind == "stage":
+                payload["stage"] = value
 
         payload["plan"] = self._plan_payload()
         payload["activity"] = self.activity[-12:]
@@ -735,9 +737,27 @@ class Api:
         finally:
             conn.close()
 
+    def _thumb_b64(self, path) -> str:
+        try:
+            import base64
+            import io as _io
+
+            from PIL import Image
+
+            with Image.open(path) as img:
+                img = img.convert("RGB")
+                img.thumbnail((460, 460))
+                buf = _io.BytesIO()
+                img.save(buf, "JPEG", quality=82)
+            return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        except Exception:
+            return ""
+
     def _run_tool(self, kind: str, text: str, draft_id: int) -> None:
         conn = open_db()
         try:
+            labels = {"table": "собираю таблицу…", "slides": "рисую слайды…", "image": "рисую картинку…", "code": "пишу код…"}
+            self.events.put(("stage", labels.get(kind, "работаю…")))
             from gigachat_tools import ask_code, ask_slides, ask_table, folder, generate_image
 
             if wants_desktop(text):
@@ -761,7 +781,11 @@ class Api:
             )
             conn.execute("UPDATE chats SET updated = ? WHERE id = ?", (time.time(), self.current))
             conn.commit()
-            self.events.put(("tool", {"title": TOOL_TITLES.get(kind, kind), "path": str(path)}))
+            payload = {"title": TOOL_TITLES.get(kind, kind), "path": str(path)}
+            if kind == "image":
+                payload["image"] = self._thumb_b64(path)
+            self.events.put(("tool", payload))
+            self.events.put(("stage", "готово"))
             self.events.put(("done", None))
         except AgentError as exc:
             conn.execute("DELETE FROM messages WHERE id = ?", (draft_id,))
