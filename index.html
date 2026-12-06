@@ -507,18 +507,13 @@
 <body>
 <div class="wall" id="wall" aria-hidden="true"></div>
 <div class="grain" aria-hidden="true"></div>
-<canvas id="viz" aria-hidden="true"></canvas>
 
 <div class="top">
   <header class="bar glass">
     <div class="brand"><span class="dot" aria-hidden="true"></span>программы</div>
     <div class="bar-right">
       <span class="clock" id="clock">--:--</span>
-      <button class="icon-btn" type="button" id="musicTop" aria-pressed="false" aria-label="Включить музыку">
-        <span class="eq" id="eqTop" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        <svg class="note-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18a3 3 0 1 1-2-2.8V6l10-2v10.2A3 3 0 1 1 15 12V7.6L9 8.8Z"/></svg>
-        <span class="lbl" id="musicTopLabel">музыка</span>
-      </button>
+      
     </div>
   </header>
 </div>
@@ -527,7 +522,7 @@
   <section class="card hero glass" id="top">
     <span class="eyebrow"><i aria-hidden="true"></i>сборки · виджеты · ядро · игры</span>
     <h1>программы</h1>
-    <p class="lede">Всё, что я сделал, лежит здесь. Прямые ссылки, без регистраций. Музыка — свой плеер с визуализатором: файлы с компьютера, без YouTube.</p>
+    <p class="lede">Всё, что я сделал, лежит здесь. Прямые ссылки, без регистраций.</p>
     <div class="cta">
       <a class="pill solid" href="#programs">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>
@@ -541,33 +536,7 @@
     <p class="hint">Двигай пальцем или курсором — фон и карточки реагируют.</p>
   </section>
 
-  <section class="card glass music-card" id="music">
-    <h2>музыка</h2>
-    <p class="sub">Свой плеер с визуализатором: выбираешь файлы с компьютера — играют прямо здесь, без YouTube и VPN.</p>
-    <div class="player-shell" id="playerShell">
-      <div class="player-ui">
-        <div class="player-top">
-          <button class="poster-play" type="button" id="playBtn" aria-label="Играть">
-            <svg viewBox="0 0 24 24" aria-hidden="true" id="playIcon"><path d="M8 5v14l11-7z"/></svg>
-          </button>
-          <div class="player-info">
-            <div class="t" id="trackTitle">ничего не выбрано</div>
-            <div class="m" id="trackMeta">добавь mp3 с компьютера — файлы не уходят на сервер</div>
-          </div>
-        </div>
-        <div class="seek" id="seek" role="slider" aria-label="Позиция"><div class="seek-fill" id="seekFill"></div></div>
-        <div class="player-row">
-          <button class="mini" type="button" id="addTracks">добавить треки</button>
-          <button class="mini" type="button" id="prevTrack" aria-label="Предыдущий">◀</button>
-          <button class="mini" type="button" id="nextTrack" aria-label="Следующий">▶</button>
-          <label class="vol"><span>громкость</span><input type="range" id="volume" min="0" max="100" value="85"></label>
-        </div>
-        <ul class="track-list" id="trackList"></ul>
-      </div>
-      <input type="file" id="filePicker" accept="audio/*" multiple hidden>
-    </div>
-    <p class="note">Файлы хранятся только в твоём браузере (IndexedDB) и никуда не загружаются. Перетащи mp3 прямо в плеер или нажми «добавить треки».</p>
-  </section>
+  
 
   <section class="card glass" id="programs">
     <h2>программы</h2>
@@ -628,10 +597,7 @@
       <span>контакты</span>
     </button>
     <span class="dock-sep" aria-hidden="true"></span>
-    <button class="dock-btn" type="button" data-music="1" id="musicDock" aria-pressed="false" aria-label="Музыка">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18a3 3 0 1 1-2-2.8V6l10-2v10.2A3 3 0 1 1 15 12V7.6L9 8.8Z"/></svg>
-      <span>музыка</span>
-    </button>
+    
   </nav>
 </div>
 
@@ -924,299 +890,7 @@
     }
   });
 
-  var audioEl = new Audio();
-  audioEl.preload = "metadata";
-
-  var ac = null, analyser = null, gainNode = null, sourceNode = null;
-  var tracks = [], currentIndex = -1, playing = false, db = null;
-
-  var shell = document.getElementById("playerShell");
-  var canvas = document.getElementById("viz");
-  var cctx = canvas.getContext("2d");
-  var listEl = document.getElementById("trackList");
-  var seek = document.getElementById("seek");
-  var seekFill = document.getElementById("seekFill");
-  var volumeEl = document.getElementById("volume");
-  var playIcon = document.getElementById("playIcon");
-
-  function fmt(sec) {
-    if (!isFinite(sec) || sec < 0) sec = 0;
-    var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
-    return m + ":" + (s < 10 ? "0" : "") + s;
-  }
-
-  function openDB() {
-    return new Promise(function (resolve) {
-      if (!("indexedDB" in window)) return resolve(null);
-      var req = indexedDB.open("neon-music", 1);
-      req.onupgradeneeded = function () { req.result.createObjectStore("tracks", { keyPath: "id" }); };
-      req.onsuccess = function () { resolve(req.result); };
-      req.onerror = function () { resolve(null); };
-    });
-  }
-
-  function dbAll(store) {
-    return new Promise(function (resolve) {
-      try {
-        var rq = store.transaction("tracks", "readonly").objectStore("tracks").getAll();
-        rq.onsuccess = function () { resolve(rq.result || []); };
-        rq.onerror = function () { resolve([]); };
-      } catch (e) { resolve([]); }
-    });
-  }
-
-  function dbPut(store, record) {
-    try {
-      var tx = store.transaction("tracks", "readwrite");
-      tx.objectStore("tracks").put(record);
-    } catch (e) { /* ignore */ }
-  }
-
-  function dbDelete(store, id) {
-    try {
-      var tx = store.transaction("tracks", "readwrite");
-      tx.objectStore("tracks").delete(id);
-    } catch (e) { /* ignore */ }
-  }
-
-  function ensureGraph() {
-    if (ac) return;
-    var Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    ac = new Ctx();
-    sourceNode = ac.createMediaElementSource(audioEl);
-    analyser = ac.createAnalyser();
-    analyser.fftSize = 256;
-    gainNode = ac.createGain();
-    gainNode.gain.value = volumeEl.value / 100;
-    sourceNode.connect(analyser);
-    analyser.connect(gainNode);
-    gainNode.connect(ac.destination);
-    drawViz();
-  }
-
-  function drawViz() {
-    requestAnimationFrame(drawViz);
-    var dpr = window.devicePixelRatio || 1;
-    var w = canvas.clientWidth, hh = canvas.clientHeight;
-    if (!w || !hh) return;
-    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(hh * dpr)) {
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(hh * dpr);
-    }
-    cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    cctx.clearRect(0, 0, w, hh);
-    if (!analyser) return;
-
-    var data = new Uint8Array(analyser.frequencyBinCount);
-    analyser.getByteFrequencyData(data);
-    var bars = Math.max(28, Math.min(96, Math.floor(w / 14))), gap = 3, bw = (w - gap * (bars - 1)) / bars;
-    for (var i = 0; i < bars; i++) {
-      var v = data[Math.floor(i * data.length / bars)] / 255;
-      var bh = Math.max(3, v * hh * 0.6);
-      var x = i * (bw + gap), y = hh - bh;
-      var grad = cctx.createLinearGradient(0, y, 0, hh);
-      grad.addColorStop(0, "rgba(255,150,205,.95)");
-      grad.addColorStop(1, "rgba(226,84,155,.2)");
-      cctx.fillStyle = grad;
-      cctx.fillRect(x, y, bw, bh);
-    }
-  }
-
-  function syncUI() {
-    var label = document.getElementById("musicTopLabel");
-    var top = document.getElementById("musicTop");
-    var dock = document.getElementById("musicDock");
-    var eq = document.getElementById("eqTop");
-    if (label) label.textContent = playing ? "играет" : "музыка";
-    [top, dock].forEach(function (el) { if (el) el.setAttribute("aria-pressed", playing ? "true" : "false"); });
-    if (eq) eq.classList.toggle("on", playing);
-    playIcon.innerHTML = playing
-      ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>'
-      : '<path d="M8 5v14l11-7z"/>';
-    document.getElementById("playBtn").setAttribute("aria-label", playing ? "Пауза" : "Играть");
-  }
-
-  function syncMusicUI() {
-    syncUI();
-  }
-
-  function renderList() {
-    listEl.innerHTML = "";
-    tracks.forEach(function (tr, index) {
-      var li = document.createElement("li");
-      if (index === currentIndex) li.className = "active";
-      var name = document.createElement("span");
-      name.textContent = tr.name;
-      li.appendChild(name);
-      li.addEventListener("click", function () { loadTrack(index, true); });
-
-      var del = document.createElement("button");
-      del.className = "del";
-      del.type = "button";
-      del.textContent = "×";
-      del.setAttribute("aria-label", "Удалить трек");
-      del.addEventListener("click", function (event) {
-        event.stopPropagation();
-        URL.revokeObjectURL(tr.url);
-        tracks.splice(index, 1);
-        if (db) dbDelete(db, tr.id);
-        if (index === currentIndex) {
-          audioEl.pause();
-          playing = false;
-          currentIndex = tracks.length ? 0 : -1;
-          if (currentIndex >= 0) loadTrack(0, false);
-          else {
-            audioEl.removeAttribute("src");
-            document.getElementById("trackTitle").textContent = "ничего не выбрано";
-            document.getElementById("trackMeta").textContent = "добавь mp3 с компьютера — файлы не уходят на сервер";
-          }
-        } else if (index < currentIndex) {
-          currentIndex--;
-        }
-        renderList();
-        syncUI();
-      });
-      li.appendChild(del);
-      listEl.appendChild(li);
-    });
-  }
-
-  function updateMeta() {
-    var title = document.getElementById("trackTitle");
-    var meta = document.getElementById("trackMeta");
-    if (currentIndex >= 0 && tracks[currentIndex]) {
-      title.textContent = tracks[currentIndex].name;
-      meta.textContent = fmt(audioEl.currentTime) + " / " + fmt(audioEl.duration);
-    }
-  }
-
-  function loadTrack(index, autoplay) {
-    if (index < 0 || index >= tracks.length) return;
-    currentIndex = index;
-    audioEl.src = tracks[index].url;
-    renderList();
-    updateMeta();
-    if (autoplay) playAudio();
-  }
-
-  function playAudio() {
-    if (currentIndex < 0 && tracks.length) loadTrack(0, false);
-    if (currentIndex < 0) return;
-    ensureGraph();
-    if (ac && ac.state === "suspended") ac.resume();
-    audioEl.play().then(function () {
-      playing = true;
-      syncUI();
-    }).catch(function () {
-      playing = false;
-      syncUI();
-    });
-  }
-
-  function toggleAudio() {
-    if (playing) {
-      audioEl.pause();
-      playing = false;
-      syncUI();
-    } else {
-      playAudio();
-    }
-  }
-
-  function addFile(file) {
-    if (!file) return;
-    var type = (file.type || "").toLowerCase();
-    if (type && type.indexOf("audio") !== 0) return;
-    var record = {
-      id: "t" + Date.now() + "-" + Math.random().toString(36).slice(2),
-      name: file.name,
-      blob: file,
-      created: Date.now()
-    };
-    tracks.push({ id: record.id, name: file.name, url: URL.createObjectURL(file) });
-    if (db) dbPut(db, record);
-    renderList();
-    if (currentIndex < 0) loadTrack(tracks.length - 1, false);
-  }
-
-  document.getElementById("playBtn").addEventListener("click", toggleAudio);
-  document.getElementById("addTracks").addEventListener("click", function () {
-    document.getElementById("filePicker").click();
-  });
-  document.getElementById("filePicker").addEventListener("change", function (event) {
-    Array.prototype.forEach.call(event.target.files, addFile);
-    event.target.value = "";
-  });
-  document.getElementById("prevTrack").addEventListener("click", function () {
-    if (!tracks.length) return;
-    var next = (currentIndex - 1 + tracks.length) % tracks.length;
-    loadTrack(next, playing);
-  });
-  document.getElementById("nextTrack").addEventListener("click", function () {
-    if (!tracks.length) return;
-    var next = (currentIndex + 1) % tracks.length;
-    loadTrack(next, playing);
-  });
-
-  seek.addEventListener("click", function (event) {
-    if (!audioEl.duration) return;
-    var rect = seek.getBoundingClientRect();
-    var ratio = (event.clientX - rect.left) / rect.width;
-    audioEl.currentTime = Math.max(0, Math.min(1, ratio)) * audioEl.duration;
-  });
-
-  volumeEl.addEventListener("input", function () {
-    if (gainNode) gainNode.gain.value = volumeEl.value / 100;
-    audioEl.volume = Math.min(1, volumeEl.value / 100);
-  });
-
-  audioEl.addEventListener("timeupdate", function () {
-    if (audioEl.duration) {
-      seekFill.style.width = (audioEl.currentTime / audioEl.duration * 100) + "%";
-    }
-    updateMeta();
-  });
-  audioEl.addEventListener("ended", function () {
-    if (tracks.length > 1) {
-      loadTrack((currentIndex + 1) % tracks.length, true);
-    } else {
-      playing = false;
-      syncUI();
-    }
-  });
-
-  shell.addEventListener("dragover", function (event) { event.preventDefault(); });
-  shell.addEventListener("drop", function (event) {
-    event.preventDefault();
-    Array.prototype.forEach.call(event.dataTransfer.files || [], addFile);
-  });
-
-  ["musicTop", "musicDock"].forEach(function (id) {
-    var el = document.getElementById(id);
-    if (!el) return;
-    el.addEventListener("click", function () {
-      var section = document.getElementById("music");
-      if (section && section.scrollIntoView) section.scrollIntoView({ behavior: "smooth", block: "center" });
-      toggleAudio();
-    });
-  });
-
-  openDB().then(function (store) {
-    db = store;
-    if (!db) return;
-    dbAll(db).then(function (rows) {
-      rows.sort(function (a, b) { return (a.created || 0) - (b.created || 0); });
-      rows.forEach(function (row) {
-        tracks.push({ id: row.id, name: row.name, url: URL.createObjectURL(row.blob) });
-      });
-      renderList();
-      if (tracks.length) loadTrack(0, false);
-    });
-  });
-
-load();
-  syncMusicUI();
+  
 })();
 </script>
 </body>
