@@ -384,7 +384,7 @@ class Api:
 
         pasted = bool(
             re.search(
-                r"Traceback \(most recent call last\)|SyntaxError|C:\\\\Users\\\\|^\s*>>> ",
+                r"Traceback \(most recent call last\)|SyntaxError|C:\\Users\\|^\s*>>> ",
                 text,
             )
         )
