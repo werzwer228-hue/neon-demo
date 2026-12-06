@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnimeShell</title>
+<style>
+  :root{
+    --accent:#ff5fa2;
+    --accent2:#b45cff;
+    --ease:cubic-bezier(.22,1,.36,1);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:transparent;overflow:hidden;
+    font-family:"Segoe UI",system-ui,sans-serif;color:#f9eaf3;
+    -webkit-font-smoothing:antialiased}
+  body{display:flex;flex-direction:column;justify-content:flex-end}
+
+  .dock{
+    position:relative;display:flex;align-items:center;gap:6px;
+    height:56px;padding:0 12px;margin:0 6px 4px;
+    border-radius:18px;
+    background:rgba(36,16,29,.62);
+    backdrop-filter:blur(28px) saturate(180%);
+    -webkit-backdrop-filter:blur(28px) saturate(180%);
+    border:1px solid rgba(255,255,255,.18);
+    box-shadow:0 18px 42px -24px rgba(0,0,0,.85),
+               inset 0 1px 0 rgba(255,255,255,.22);
+    transition:background .35s var(--ease),transform .35s var(--ease);
+    will-change:transform,backdrop-filter;
+  }
+  .dock:hover{background:rgba(44,20,36,.72)}
+  .dock::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:linear-gradient(120deg,rgba(255,255,255,.16),transparent 38%);
+    opacity:.7;
+  }
+
+  .btn{
+    position:relative;display:flex;align-items:center;gap:8px;
+    height:40px;padding:0 14px;border:0;cursor:pointer;
+    border-radius:12px;color:#f9eaf3;font:600 13px/1 "Segoe UI";
+    background:rgba(255,255,255,.09);
+    border:1px solid rgba(255,255,255,.14);
+    transition:transform .22s var(--ease),background .22s var(--ease),
+               box-shadow .22s var(--ease);
+    will-change:transform;
+  }
+  .btn:hover{transform:translateY(-2px);background:rgba(255,255,255,.16);
+    box-shadow:0 10px 22px -14px rgba(255,95,162,.9)}
+  .btn:active{transform:scale(.96)}
+  .btn.icon{width:40px;padding:0;justify-content:center;font-size:16px}
+  .btn.accent{
+    background:linear-gradient(140deg,var(--accent),var(--accent2));
+    color:#1a0713;border-color:transparent;
+    box-shadow:0 12px 26px -14px rgba(255,95,162,.95);
+  }
+  .btn.accent:hover{transform:translateY(-2px) scale(1.03)}
+  .spacer{flex:1}
+  .clock{font:700 15px/1 "Segoe UI";letter-spacing:.02em}
+  .date{font:400 11px/1 "Segoe UI";color:#c79ab4;margin-top:3px}
+  .clock-wrap{text-align:right;padding:0 8px;cursor:default}
+
+  /* меню */
+  .menu{
+    position:absolute;left:12px;bottom:70px;width:520px;max-height:66vh;
+    display:flex;flex-direction:column;
+    border-radius:24px;padding:14px;
+    background:rgba(30,13,24,.66);
+    backdrop-filter:blur(34px) saturate(190%);
+    -webkit-backdrop-filter:blur(34px) saturate(190%);
+    border:1px solid rgba(255,255,255,.18);
+    box-shadow:0 40px 80px -40px rgba(0,0,0,.9),
+               inset 0 1px 0 rgba(255,255,255,.2);
+    transform:translateY(24px) scale(.97);
+    opacity:0;pointer-events:none;
+    transition:transform .38s var(--ease),opacity .28s var(--ease);
+    will-change:transform,opacity;
+  }
+  .menu.open{transform:none;opacity:1;pointer-events:auto}
+  .menu h1{font:700 18px/1 "Segoe UI";color:var(--accent);margin-bottom:2px}
+  .who{font:400 11px/1 "Segoe UI";color:#c79ab4;margin-bottom:10px}
+  .search{
+    width:100%;height:40px;padding:0 14px;border-radius:12px;
+    background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);
+    color:#f9eaf3;font:400 13px "Segoe UI";outline:none;
+    transition:background .25s var(--ease);
+  }
+  .search:focus{background:rgba(255,255,255,.18)}
+  .list{margin-top:10px;overflow:auto;display:flex;flex-direction:column;gap:4px;
+    scrollbar-width:thin}
+  .item{
+    display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:11px;
+    cursor:pointer;font:400 13px "Segoe UI";
+    transition:background .18s var(--ease),transform .18s var(--ease);
+  }
+  .item:hover{background:rgba(255,95,162,.28);transform:translateX(3px)}
+  .dot{width:22px;height:22px;border-radius:7px;flex:0 0 auto;
+    background:linear-gradient(140deg,var(--accent),var(--accent2));
+    display:grid;place-items:center;font:700 11px/1 "Segoe UI";color:#1a0713}
+  .power{display:flex;gap:8px;margin-top:12px;padding-top:12px;
+    border-top:1px solid rgba(255,255,255,.12)}
+  .power .btn{flex:1;justify-content:center;font-size:12px}
+  .power .danger{background:rgba(255,80,80,.22);border-color:rgba(255,120,120,.4)}
+  .power .danger:hover{background:rgba(255,80,80,.36)}
+
+  .toast{
+    position:fixed;left:50%;bottom:90px;transform:translate(-50%,18px);
+    padding:10px 18px;border-radius:12px;font:600 12px "Segoe UI";
+    background:rgba(30,13,24,.86);border:1px solid rgba(255,255,255,.2);
+    opacity:0;transition:opacity .3s var(--ease),transform .3s var(--ease);
+    pointer-events:none;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+  <div class="menu" id="menu" role="dialog" aria-label="Меню">
+    <h1>anime shell</h1>
+    <div class="who" id="who"></div>
+    <input class="search" id="search" placeholder="поиск программ…" autocomplete="off">
+    <div class="list" id="list"></div>
+    <div class="power">
+      <button class="btn" data-shell="lock">заблокировать</button>
+      <button class="btn" data-shell="settings">настройки</button>
+      <button class="btn danger" data-shell="restart">перезапустить ПК</button>
+      <button class="btn danger" data-shell="shutdown">выключить</button>
+    </div>
+  </div>
+
+  <div class="dock" id="dock">
+    <button class="btn accent icon" id="menuBtn" title="Меню">⦿</button>
+    <button class="btn icon" id="tileBtn" title="Разложить окна">▦</button>
+    <button class="btn" data-run="explorer.exe">проводник</button>
+    <button class="btn" data-run="http://yandex.ru">браузер</button>
+    <button class="btn" data-run="steam://open/main">steam</button>
+    <button class="btn" data-shell="taskmgr">диспетчер</button>
+    <div class="spacer"></div>
+    <div class="clock-wrap">
+      <div class="clock" id="clock">--:--</div>
+      <div class="date" id="date"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+  const api = window.pywebview ? window.pywebview.api : null;
+  const menu = document.getElementById('menu');
+  const list = document.getElementById('list');
+  const search = document.getElementById('search');
+  const toastEl = document.getElementById('toast');
+
+  let apps = [];
+  let settings = {};
+  let menuOpen = false;
+  let toastTimer = null;
+
+  function toast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+  }
+
+  function render(filter) {
+    const needle = (filter || '').toLowerCase().trim();
+    list.innerHTML = '';
+    const fragment = document.createDocumentFragment();
+    let shown = 0;
+    for (const app of apps) {
+      if (needle && !app.name.toLowerCase().includes(needle)) continue;
+      if (shown++ > 300) break;
+      const row = document.createElement('div');
+      row.className = 'item';
+      row.innerHTML = `<span class="dot">${app.name.slice(0,1).toUpperCase()}</span><span></span>`;
+      row.lastChild.textContent = app.name;
+      row.addEventListener('click', async () => {
+        await api.launch(app.path);
+        closeMenu();
+      });
+      fragment.appendChild(row);
+    }
+    if (!shown) {
+      const empty = document.createElement('div');
+      empty.className = 'item';
+      empty.textContent = 'ничего не найдено';
+      fragment.appendChild(empty);
+    }
+    list.appendChild(fragment);
+  }
+
+  function openMenu() {
+    menuOpen = true;
+    menu.classList.add('open');
+    search.value = '';
+    render('');
+    setTimeout(() => search.focus(), 40);
+  }
+
+  function closeMenu() {
+    menuOpen = false;
+    menu.classList.remove('open');
+  }
+
+  document.getElementById('menuBtn').addEventListener('click', () => {
+    menuOpen ? closeMenu() : openMenu();
+  });
+
+  search.addEventListener('input', () => render(search.value));
+  search.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeMenu();
+    if (e.key === 'Enter') {
+      const first = list.querySelector('.item');
+      if (first && apps.length) first.click();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeMenu();
+  });
+
+  document.querySelectorAll('[data-shell]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const command = button.dataset.shell;
+      await api.shell(command);
+      const labels = {restart:'перезагрузка через 3 секунды', shutdown:'выключение через 3 секунды',
+                      lock:'заблокировано', taskmgr:'диспетчер задач', settings:'параметры Windows'};
+      toast(labels[command] || 'готово');
+      closeMenu();
+    });
+  });
+
+  document.querySelectorAll('[data-run]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const ok = await api.launch(button.dataset.run);
+      toast(ok ? 'запускаю…' : 'не удалось запустить');
+    });
+  });
+
+  document.getElementById('tileBtn').addEventListener('click', async () => {
+    const columns = [2, 3, 4];
+    const index = (Number(localStorage.getItem('tileCols') || 2) % 4) || 2;
+    await api.tile(index);
+    toast(`окна разложены на ${index}`);
+    localStorage.setItem('tileCols', String(index + 1));
+  });
+
+  document.getElementById('clock').addEventListener('dblclick', () => {
+    document.getElementById('settings')?.click();
+  });
+
+  function tick() {
+    const now = new Date();
+    document.getElementById('clock').textContent =
+      now.toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'});
+    document.getElementById('date').textContent =
+      now.toLocaleDateString('ru-RU', {day:'2-digit', month:'2-digit', year:'numeric'});
+  }
+  tick();
+  setInterval(tick, 15000);
+
+  async function init() {
+    if (!api) return;
+    try {
+      settings = await api.settings();
+      const root = document.documentElement;
+      if (settings.accent) root.style.setProperty('--accent', settings.accent);
+      if (settings.accent2) root.style.setProperty('--accent2', settings.accent2);
+      document.getElementById('who').textContent = 'рабочий стол · ' + (settings.height || 60) + ' px';
+      apps = await api.apps();
+      if (!menuOpen) render('');
+    } catch (e) {
+      toast('ошибка загрузки настроек');
+    }
+  }
+
+  window.addEventListener('pywebviewready', init);
+  setTimeout(init, 900);
+</script>
+</body>
+</html>
