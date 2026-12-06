@@ -292,6 +292,13 @@
   .music-main .eq i{width:4px}
   .music-main .eq.on i{animation-name:barBig;animation-duration:780ms}
   @keyframes barBig{0%,100%{height:6px}50%{height:24px}}
+  .track-switch{display:flex;gap:8px;flex-wrap:wrap}
+  .track-switch .mini{padding:8px 16px}
+  .track-switch .mini[aria-pressed="true"]{
+    background:linear-gradient(140deg,#ff8ec4,#e2549b);
+    color:#fff;border-color:transparent;
+    box-shadow:0 10px 22px -12px rgba(196,49,124,.9);
+  }
   .note{margin:0;font-size:12.5px;line-height:1.55;color:#6b2444}
 
   .mini{
@@ -496,7 +503,7 @@
 
   <section class="card glass music-card" id="music">
     <h2>музыка</h2>
-    <p class="sub">Электронный луп, который собирается в браузере прямо сейчас.</p>
+    <p class="sub">Два лупа, которые собираются прямо в браузере: ночной «Неон» и летний «Лето».</p>
     <div class="music-main">
       <button class="play" type="button" id="playBtn" aria-pressed="false" aria-label="Включить музыку">
         <svg viewBox="0 0 24 24" aria-hidden="true" id="playIcon"><path d="M8 5v14l11-7z"/></svg>
@@ -507,7 +514,11 @@
       </div>
       <span class="eq" id="eqPanel" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
     </div>
-    <p class="note">Звук генерируется осцилляторами Web Audio: ни одной загрузки, ни одного файла. Включение — только по нажатию, как того требуют браузеры.</p>
+    <div class="track-switch" role="group" aria-label="Треки">
+      <button class="mini" type="button" data-track="neon" aria-pressed="true">Неон</button>
+      <button class="mini" type="button" data-track="summer" aria-pressed="false">Лето</button>
+    </div>
+    <p class="note">Звук собирается осцилляторами Web Audio: ни одной загрузки, ни одного файла. «Лето» — мажорный луп на 108 bpm с мелодией, клэпом и шейкером. Включение — только по нажатию, как того требуют браузеры.</p>
   </section>
 
   <footer>Страница статическая, без аккаунтов и сбора данных.</footer>
@@ -833,14 +844,45 @@
 
   var AC = window.AudioContext || window.webkitAudioContext;
   var ac = null, master = null, playing = false, timer = null, nextTime = 0, step = 0;
-  var BPM = 92, BEAT = 60 / BPM, STEP = BEAT / 2;
-  var CHORDS = [
-    [220.00, 261.63, 329.63],
-    [174.61, 220.00, 261.63],
-    [130.81, 196.00, 246.94],
-    [196.00, 246.94, 293.66]
-  ];
-  var ARP = [0, 2, 1, 2, 0, 2, 1, 3];
+  var currentKey = "neon";
+
+  var TRACKS = {
+    neon: {
+      title: "Неон",
+      meta: "аккорды, бас и арпеджио · 92 bpm",
+      bpm: 92,
+      chords: [
+        [220.00, 261.63, 329.63],
+        [174.61, 220.00, 261.63],
+        [130.81, 196.00, 246.94],
+        [196.00, 246.94, 293.66]
+      ],
+      arp: [0, 2, 1, 2, 0, 2, 1, 3],
+      leadType: "sawtooth",
+      leadGain: 0.07,
+      clap: false
+    },
+    summer: {
+      title: "Лето",
+      meta: "мажорный луп, солнце и море · 108 bpm",
+      bpm: 108,
+      chords: [
+        [261.63, 329.63, 392.00],
+        [196.00, 246.94, 293.66],
+        [220.00, 261.63, 329.63],
+        [174.61, 220.00, 261.63]
+      ],
+      melody: [659.25, 783.99, 880.00, 783.99, 659.25, 587.33, 523.25, 587.33,
+               659.25, 783.99, 880.00, 1046.50, 880.00, 783.99, 659.25, 587.33],
+      leadType: "triangle",
+      leadGain: 0.11,
+      clap: true
+    }
+  };
+  var track = TRACKS.neon;
+
+  function beatLen() { return 60 / track.bpm; }
+  function stepLen() { return beatLen() / 2; }
 
   function audio() {
     if (ac) return;
@@ -872,19 +914,37 @@
     o.stop(t + 0.22);
   }
 
-  function hat(t) {
-    var len = 0.05;
+  function noiseBuffer(len) {
     var buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * len), ac.sampleRate);
     var data = buf.getChannelData(0);
-    for (var i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+    for (var i = 0; i < data.length; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+    }
+    return buf;
+  }
+
+  function hat(t) {
     var src = ac.createBufferSource();
-    src.buffer = buf;
+    src.buffer = noiseBuffer(0.05);
     var hp = ac.createBiquadFilter();
     hp.type = "highpass";
     hp.frequency.value = 6500;
     var g = ac.createGain();
     g.gain.value = 0.08;
     src.connect(hp).connect(g).connect(master);
+    src.start(t);
+  }
+
+  function clap(t) {
+    var src = ac.createBufferSource();
+    src.buffer = noiseBuffer(0.12);
+    var bp = ac.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1600;
+    bp.Q.value = 0.9;
+    var g = ac.createGain();
+    env(g, t, 0.004, 0.11, 0.12);
+    src.connect(bp).connect(g).connect(master);
     src.start(t);
   }
 
@@ -907,17 +967,19 @@
     var o = ac.createOscillator();
     var g = ac.createGain();
     var lp = ac.createBiquadFilter();
-    o.type = "triangle";
-    o.frequency.value = f * 2;
+    o.type = track.leadType;
+    o.frequency.value = f;
     lp.type = "lowpass";
-    lp.frequency.value = 5200;
-    env(g, t, 0.006, 0.16, 0.07);
+    lp.frequency.setValueAtTime(2600, t);
+    lp.frequency.exponentialRampToValueAtTime(1200, t + 0.18);
+    env(g, t, 0.006, 0.16, track.leadGain);
     o.connect(lp).connect(g).connect(master);
     o.start(t);
     o.stop(t + 0.2);
   }
 
   function pad(t, chord) {
+    var len = beatLen() * 2;
     chord.forEach(function (f, i) {
       var o = ac.createOscillator();
       var g = ac.createGain();
@@ -930,40 +992,64 @@
       lp.frequency.linearRampToValueAtTime(2100, t + 0.5);
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(0.04, t + 0.55);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + BEAT * 2);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
       o.connect(lp).connect(g).connect(master);
       o.start(t);
-      o.stop(t + BEAT * 2 + 0.05);
+      o.stop(t + len + 0.05);
     });
   }
 
   function schedule() {
-    var bar = Math.floor(step / 8) % CHORDS.length;
-    var chord = CHORDS[bar];
+    var sl = stepLen();
     while (nextTime < ac.currentTime + 0.2) {
       var s = step % 8;
-      if (s === 0) pad(nextTime, chord);
-      if (s === 0 || s === 4) kick(nextTime);
+      var bar = Math.floor(step / 8) % track.chords.length;
+      var chord = track.chords[bar];
+      if (s === 0 && !track.melody) pad(nextTime, chord);
+      if (s === 0) kick(nextTime);
+      if (track.clap && (s === 2 || s === 6)) clap(nextTime);
       if (s % 2 === 1) hat(nextTime);
       if (s === 0 || s === 3 || s === 6) bass(nextTime, chord[0]);
-      lead(nextTime, chord[ARP[s] % chord.length]);
-      nextTime += STEP;
+      if (track.melody) {
+        lead(nextTime, track.melody[step % track.melody.length]);
+      } else {
+        lead(nextTime, chord[track.arp[s] % chord.length]);
+      }
+      nextTime += sl;
       step++;
     }
   }
 
   function syncMusicUI() {
-    document.getElementById("musicTop").setAttribute("aria-pressed", playing ? "true" : "false");
-    document.getElementById("musicDock").setAttribute("aria-pressed", playing ? "true" : "false");
-    document.getElementById("playBtn").setAttribute("aria-pressed", playing ? "true" : "false");
-    document.getElementById("musicTopLabel").textContent = playing ? "играет" : "музыка";
-    document.getElementById("trackTitle").textContent = playing ? "играет" : "синтезатор";
+    var pressed = playing ? "true" : "false";
+    ["musicTop", "musicDock", "playBtn"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.setAttribute("aria-pressed", pressed);
+    });
+    var topLabel = document.getElementById("musicTopLabel");
+    if (topLabel) topLabel.textContent = playing ? "играет" : "музыка";
+    document.getElementById("trackTitle").textContent = playing ? track.title : "синтезатор";
+    document.getElementById("trackMeta").textContent = track.meta;
     document.getElementById("eqTop").classList.toggle("on", playing);
     document.getElementById("eqPanel").classList.toggle("on", playing);
     document.getElementById("playIcon").innerHTML = playing
       ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>'
       : '<path d="M8 5v14l11-7z"/>';
     document.getElementById("playBtn").setAttribute("aria-label", playing ? "Выключить музыку" : "Включить музыку");
+    Array.prototype.forEach.call(document.querySelectorAll("[data-track]"), function (el) {
+      el.setAttribute("aria-pressed", el.getAttribute("data-track") === currentKey ? "true" : "false");
+    });
+  }
+
+  function setTrack(key) {
+    if (!TRACKS[key] || key === currentKey) return;
+    currentKey = key;
+    track = TRACKS[key];
+    if (playing) {
+      step = 0;
+      nextTime = ac.currentTime + 0.08;
+    }
+    syncMusicUI();
   }
 
   function toggleMusic() {
@@ -991,6 +1077,9 @@
     syncMusicUI();
   }
 
+  Array.prototype.forEach.call(document.querySelectorAll("[data-track]"), function (el) {
+    el.addEventListener("click", function () { setTrack(el.getAttribute("data-track")); });
+  });
   document.getElementById("playBtn").addEventListener("click", toggleMusic);
   document.getElementById("musicTop").addEventListener("click", toggleMusic);
 
