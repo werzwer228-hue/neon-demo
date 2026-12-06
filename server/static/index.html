@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GigaChat Agent — сервер</title>
+<style>
+:root{--pink:#ff8fd2;--ink:#f7e9f3;--dim:#b9a2b2;--glass:rgba(255,255,255,.07);--line:rgba(255,255,255,.16)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;height:100vh;overflow:hidden;font:15px/1.45 -apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);
+  background:radial-gradient(60% 45% at 20% 10%,rgba(255,95,174,.5),transparent 70%),
+  radial-gradient(55% 45% at 85% 25%,rgba(122,80,255,.4),transparent 72%),
+  linear-gradient(160deg,#1b0716,#2a0b22 45%,#12060f)}
+.wrap{max-width:820px;height:100%;margin:0 auto;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line);
+  background:rgba(20,7,17,.5);backdrop-filter:blur(18px)}
+.logo{width:32px;height:32px;border-radius:11px;background:radial-gradient(circle at 30% 25%,#ffd0e9,#ff5fae 55%,#7a2bff);box-shadow:0 0 16px rgba(255,95,174,.55)}
+h1{font-size:15px;margin:0}
+.sub{font-size:11px;color:var(--dim)}
+#feed{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:88%;padding:11px 14px;border-radius:18px;background:var(--glass);border:1px solid var(--line);
+  white-space:pre-wrap;word-wrap:break-word}
+.msg.user{align-self:flex-end;background:linear-gradient(140deg,rgba(255,95,174,.45),rgba(122,43,255,.3))}
+.msg.err{background:rgba(120,20,30,.35);border-color:rgba(255,90,90,.5);color:#ffd9d9}
+.file{margin-top:8px;display:flex;align-items:center;gap:10px}
+.file a{color:#1a0512;background:linear-gradient(140deg,#ff8fd2,#a13cff);padding:8px 12px;border-radius:11px;
+  text-decoration:none;font-weight:700;font-size:13px}
+img.gen{max-width:100%;border-radius:12px;display:block;margin-top:8px}
+form{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line);background:rgba(18,6,15,.7)}
+textarea{flex:1;resize:none;min-height:48px;max-height:140px;padding:12px 14px;border-radius:14px;
+  border:1px solid var(--line);background:rgba(255,255,255,.08);color:var(--ink);font:inherit;font-size:16px;outline:none}
+button{border:none;border-radius:14px;padding:0 18px;background:linear-gradient(140deg,#ff8fd2,#a13cff);
+  color:#1a0512;font-weight:800;font-size:18px}
+button[disabled]{opacity:.5}
+.cheat{margin-left:auto;font-size:11px;padding:6px 10px;border-radius:999px;border:1px solid rgba(255,160,210,.5);background:transparent;color:#ffd9ee;font-weight:700}
+.cheat.on{background:linear-gradient(140deg,#ff5fae,#a13cff);color:#fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"></div>
+    <div><h1>GigaChat Agent</h1><div class="sub" id="sub">работает на сервере</div></div>
+    <button class="cheat" id="cheat" type="button">шпаргалка</button>
+  </header>
+  <div id="feed"></div>
+  <form id="form">
+    <textarea id="input" rows="1" placeholder="Что сделать? Таблицу, презентацию, картинку…"></textarea>
+    <button id="send" type="submit">↑</button>
+  </form>
+</div>
+<script>
+const feed = document.getElementById('feed');
+const input = document.getElementById('input');
+const send = document.getElementById('send');
+let history = [];
+let cheat = false;
+let busy = false;
+
+function bubble(cls, text){
+  const d = document.createElement('div');
+  d.className = 'msg ' + (cls||'');
+  d.textContent = text;
+  feed.appendChild(d);
+  feed.scrollTop = feed.scrollHeight;
+  return d;
+}
+
+document.getElementById('cheat').onclick = e => {
+  cheat = !cheat;
+  e.target.classList.toggle('on', cheat);
+  document.body.style.fontSize = cheat ? '17px' : '';
+};
+
+input.addEventListener('input', () => {
+  input.style.height = 'auto';
+  input.style.height = Math.min(140, input.scrollHeight) + 'px';
+});
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.getElementById('form').requestSubmit(); }
+});
+
+document.getElementById('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (busy) return;
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = ''; input.style.height = 'auto';
+  bubble('user', text);
+  busy = true; send.disabled = true;
+  history.push({role:'user', content:text});
+  try{
+    const r = await fetch('/api/chat', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({messages: history.slice(-16), mode: cheat ? 'cheat' : 'normal'})
+    });
+    const data = await r.json();
+    if(!r.ok) throw new Error(data.detail || data.error || ('HTTP ' + r.status));
+    history.push({role:'assistant', content: data.reply || ''});
+    const m = bubble('', data.reply || '');
+    if(data.image){
+      const img = document.createElement('img');
+      img.className = 'gen'; img.src = data.image; img.alt = 'картинка';
+      m.appendChild(img);
+    }
+    (data.files||[]).forEach(f => {
+      const row = document.createElement('div');
+      row.className = 'file';
+      const a = document.createElement('a');
+      a.href = f.url; a.download = f.name; a.textContent = 'Скачать ' + f.name;
+      row.appendChild(a);
+      m.appendChild(row);
+    });
+    feed.scrollTop = feed.scrollHeight;
+  }catch(err){
+    bubble('err', 'Ошибка: ' + err.message);
+  }finally{
+    busy = false; send.disabled = false;
+  }
+});
+
+bubble('', 'Привет. Я работаю на сервере: соберу таблицу Excel, презентацию PowerPoint или нарисую картинку и дам ссылку на файл. Просто напиши задачу.');
+</script>
+</body>
+</html>
