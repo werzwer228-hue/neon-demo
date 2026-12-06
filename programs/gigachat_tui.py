@@ -56,7 +56,18 @@ def enable_ansi() -> None:
     kernel32.SetConsoleCP(65001)
 
 
+def safe(text: str) -> str:
+    """Убирает управляющие символы, из-за которых conhost может падать."""
+    out = []
+    for ch in text:
+        code = ord(ch)
+        if ch in "\n\t" or code >= 32:
+            out.append(ch)
+    return "".join(out).replace("\x1b", "")
+
+
 def fit(text: str, width: int) -> str:
+    text = safe(text)
     if width <= 0:
         return ""
     if len(text) <= width:
@@ -68,7 +79,7 @@ def wrap(text: str, width: int) -> List[str]:
     if width <= 2:
         return [text]
     lines: List[str] = []
-    for raw in text.splitlines() or [""]:
+    for raw in safe(text).splitlines() or [""]:
         while len(raw) > width:
             cut = raw.rfind(" ", 0, width + 1)
             if cut <= 0:
@@ -77,6 +88,109 @@ def wrap(text: str, width: int) -> List[str]:
             raw = raw[cut:].lstrip()
         lines.append(raw)
     return lines
+
+
+class COORD(ctypes.Structure):
+    _fields_ = [("X", ctypes.c_short), ("Y", ctypes.c_short)]
+
+
+class KEY_EVENT_RECORD(ctypes.Structure):
+    _fields_ = [
+        ("bKeyDown", ctypes.c_int),
+        ("wRepeatCount", ctypes.c_ushort),
+        ("wVirtualKeyCode", ctypes.c_ushort),
+        ("wVirtualScanCode", ctypes.c_ushort),
+        ("uChar", ctypes.c_wchar),
+        ("dwControlKeyState", ctypes.c_uint),
+    ]
+
+
+class MOUSE_EVENT_RECORD(ctypes.Structure):
+    _fields_ = [
+        ("dwMousePosition", COORD),
+        ("dwButtonState", ctypes.c_uint),
+        ("dwControlKeyState", ctypes.c_uint),
+        ("dwEventFlags", ctypes.c_uint),
+    ]
+
+
+class EVENT_UNION(ctypes.Union):
+    _fields_ = [
+        ("KeyEvent", KEY_EVENT_RECORD),
+        ("MouseEvent", MOUSE_EVENT_RECORD),
+        ("_pad", ctypes.c_byte * 32),
+    ]
+
+
+class INPUT_RECORD(ctypes.Structure):
+    _fields_ = [("EventType", ctypes.c_ushort), ("Event", EVENT_UNION)]
+
+
+STD_INPUT_HANDLE = -10
+ENABLE_MOUSE_INPUT = 0x0010
+ENABLE_EXTENDED_FLAGS = 0x0080
+ENABLE_QUICK_EDIT_MODE = 0x0040
+KEY_EVENT = 0x0001
+MOUSE_EVENT = 0x0002
+WINDOW_BUFFER_SIZE_EVENT = 0x0004
+FROM_LEFT_1ST_BUTTON_PRESSED = 0x0001
+
+
+class ConsoleInput:
+    """Читает клавиши и клики мыши напрямую из консоли Windows."""
+
+    def __init__(self) -> None:
+        self.kernel32 = ctypes.windll.kernel32
+        self.handle = self.kernel32.GetStdHandle(STD_INPUT_HANDLE)
+        self.saved_mode = ctypes.c_uint32()
+        self.mode_ok = bool(self.kernel32.GetConsoleMode(self.handle, ctypes.byref(self.saved_mode)))
+        if self.mode_ok:
+            mode = self.saved_mode.value
+            mode |= ENABLE_MOUSE_INPUT | ENABLE_EXTENDED_FLAGS
+            mode &= ~ENABLE_QUICK_EDIT_MODE
+            self.kernel32.SetConsoleMode(self.handle, mode)
+
+    def close(self) -> None:
+        if self.mode_ok:
+            self.kernel32.SetConsoleMode(self.handle, self.saved_mode.value)
+
+    def poll(self):
+        count = ctypes.c_uint32()
+        if not self.kernel32.GetNumberOfConsoleInputEvents(self.handle, ctypes.byref(count)):
+            return []
+        if not count.value:
+            return []
+        records = (INPUT_RECORD * count.value)()
+        read = ctypes.c_uint32()
+        if not self.kernel32.ReadConsoleInputW(
+            self.handle, records, count.value, ctypes.byref(read)
+        ):
+            return []
+
+        events = []
+        for idx in range(read.value):
+            record = records[idx]
+            if record.EventType == KEY_EVENT:
+                key = record.Event.KeyEvent
+                if not key.bKeyDown:
+                    continue
+                events.append(
+                    {
+                        "kind": "key",
+                        "vk": key.wVirtualKeyCode,
+                        "ch": key.uChar,
+                        "ctrl": bool(key.dwControlKeyState & 0x0008),
+                    }
+                )
+            elif record.EventType == MOUSE_EVENT:
+                mouse = record.Event.MouseEvent
+                if mouse.dwEventFlags == 0 and mouse.dwButtonState & FROM_LEFT_1ST_BUTTON_PRESSED:
+                    events.append(
+                        {"kind": "mouse", "x": mouse.dwMousePosition.X, "y": mouse.dwMousePosition.Y}
+                    )
+            elif record.EventType == WINDOW_BUFFER_SIZE_EVENT:
+                events.append({"kind": "resize"})
+        return events
 
 
 class Tui:
@@ -98,6 +212,7 @@ class Tui:
         self.spinner = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
         self.spin_idx = 0
         self.scroll = 0
+        self.console: Optional[ConsoleInput] = None
         self._load_chats()
         if self.chats:
             self._open(0)
@@ -400,62 +515,56 @@ class Tui:
 
     # ---------- ввод
 
-    def _handle_key(self) -> None:
-        ch = msvcrt.getwch()
-        if ch in ("\x00", "\xe0"):
-            code = msvcrt.getwch()
-            if code == "H":
-                if self.input == "":
-                    self._open(max(0, self.selected - 1))
-            elif code == "P":
-                if self.input == "":
-                    self._open(min(len(self.chats) - 1, self.selected + 1))
+    def _handle_event(self, event: dict) -> None:
+        kind = event.get("kind")
+        if kind == "resize":
             self.dirty = True
             return
-        if ch == "\x1b":
-            self._handle_escape()
+        if kind == "mouse":
+            x = int(event.get("x", 0))
+            y = int(event.get("y", 0))
+            if x <= 26 and y >= 1 and y - 1 < len(self.chats):
+                self._open(y - 1)
             return
-        if ch == "\r":
+        if kind != "key":
+            return
+
+        vk = int(event.get("vk", 0))
+        ch = str(event.get("ch") or "")
+        ctrl = bool(event.get("ctrl"))
+
+        if ctrl and (ch.lower() == "c" or vk == 0x43):
+            self.running = False
+            return
+        if vk == 0x26:  # вверх
+            if self.input == "":
+                self._open(max(0, self.selected - 1))
+            self.dirty = True
+            return
+        if vk == 0x28:  # вниз
+            if self.input == "":
+                self._open(min(len(self.chats) - 1, self.selected + 1))
+            self.dirty = True
+            return
+        if vk == 0x0D:  # Enter
             self._submit()
             return
-        if ch == "\x08":
+        if vk == 0x08:  # Backspace
             self.input = self.input[:-1]
             self.dirty = True
             return
-        if ch == "\x03":
-            self.running = False
+        if vk == 0x1B:  # Esc
             return
-        if ch >= " ":
+        if ch and ch >= " ":
             self.input += ch
             self.dirty = True
-
-    def _handle_escape(self) -> None:
-        seq = ""
-        end = time.time() + 0.02
-        while time.time() < end and msvcrt.kbhit():
-            seq += msvcrt.getwch()
-        if seq.startswith("[<") and (seq.endswith("M") or seq.endswith("m")):
-            body = seq[2:-1]
-            parts = body.split(";")
-            if len(parts) == 3:
-                try:
-                    x = int(parts[1])
-                    y = int(parts[2])
-                except ValueError:
-                    return
-                self._click(x, y)
-
-    def _click(self, x: int, y: int) -> None:
-        # левая панель: рамка на 1 строке, список с 2-й
-        if x <= 28 and y >= 2 and y - 2 < len(self.chats):
-            self._open(y - 2)
 
     # ---------- отрисовка
 
     def _draw(self) -> None:
         size = shutil.get_terminal_size((100, 30))
-        cols = max(70, size.columns)
-        rows = max(20, size.lines)
+        cols = min(240, max(80, size.columns))
+        rows = min(60, max(20, size.lines))
         left = 26
         right = 30
         center = cols - left - right - 4
@@ -511,8 +620,11 @@ class Tui:
         prompt = "ты> " + self.input
         out.append(CYAN + prompt + RESET + ESC + "K")
 
-        sys.stdout.write("".join(out))
-        sys.stdout.flush()
+        try:
+            sys.stdout.write("".join(out))
+            sys.stdout.flush()
+        except Exception:
+            pass
 
     def _center_rows(self, top: int) -> int:
         return max(3, top - 2)
@@ -528,22 +640,30 @@ class Tui:
         except Exception:
             pass
         enable_ansi()
-        sys.stdout.write(ESC + "?1049h" + ESC + "?25h")
-        sys.stdout.write(ESC + "?1000h" + ESC + "?1006h")
-        sys.stdout.flush()
         try:
+            sys.stdout.write(ESC + "?25h" + ESC + "2J" + ESC + "H")
+            sys.stdout.flush()
+        except Exception:
+            pass
+        try:
+            self.console = ConsoleInput()
             while self.running:
                 if self.dirty:
                     self._draw()
                     self.dirty = False
                 self.spin_idx += 1
-                if msvcrt.kbhit():
-                    self._handle_key()
+                if self.console:
+                    for event in self.console.poll():
+                        self._handle_event(event)
                 time.sleep(0.03)
         finally:
-            sys.stdout.write(ESC + "?1006l" + ESC + "?1000l")
-            sys.stdout.write(ESC + "?1049l")
-            sys.stdout.flush()
+            if self.console:
+                self.console.close()
+            try:
+                sys.stdout.write(ESC + "2J" + ESC + "H")
+                sys.stdout.flush()
+            except Exception:
+                pass
             try:
                 self.conn.commit()
                 self.conn.close()
