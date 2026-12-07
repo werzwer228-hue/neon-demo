@@ -1,0 +1,193 @@
+<Window x:Class="werz_drive.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="werz_drive · Google Диск" Height="720" Width="1020" MinHeight="580" MinWidth="840"
+        Background="#0C0A12" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" AllowDrop="True" Drop="Window_Drop" DragOver="Window_DragOver">
+
+    <Window.Resources>
+        <Style x:Key="QuotaBar" TargetType="ProgressBar">
+            <Setter Property="Height" Value="8"/>
+            <Setter Property="Background" Value="#241F35"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                            <Grid>
+                                <Border x:Name="PART_Track"/>
+                                <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="4">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                            <GradientStop Color="#8F7BFF" Offset="0"/>
+                                            <GradientStop Color="#4AB8FF" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="Row" TargetType="ListBoxItem">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="b" CornerRadius="12" Background="#171424" BorderBrush="#241F35" BorderThickness="1">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#1E1A2C"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="b" Property="BorderBrush" Value="#8F7BFF"/>
+                                <Setter TargetName="b" Property="Background" Value="#221D34"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.Background>
+            <RadialGradientBrush Center="0.15,0.05" GradientOrigin="0.15,0.05" RadiusX="0.9" RadiusY="0.8">
+                <GradientStop Color="#2A1440" Offset="0"/>
+                <GradientStop Color="#0C0A12" Offset="0.75"/>
+            </RadialGradientBrush>
+        </Grid.Background>
+
+        <!-- вход -->
+        <Border x:Name="LoginView" Width="420" VerticalAlignment="Center" HorizontalAlignment="Center"
+                Background="#171424" BorderBrush="#2A2440" BorderThickness="1" CornerRadius="20" Padding="28">
+            <StackPanel>
+                <Border Height="5" CornerRadius="3" Margin="0,0,0,20">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Color="#8F7BFF" Offset="0"/>
+                            <GradientStop Color="#4AB8FF" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
+
+                <TextBlock Text="werz_drive" FontSize="26" FontWeight="Bold" Foreground="#F2EEF5"/>
+                <TextBlock Text="клиент Google Диска" FontSize="12" Foreground="#A89FB8" Margin="0,4,0,18"/>
+
+                <TextBlock Text="Client ID" FontSize="12" Foreground="#A89FB8" Margin="0,0,0,6"/>
+                <TextBox x:Name="ClientIdBox" Style="{StaticResource Field}"
+                         ToolTip="Из Google Cloud Console → OAuth client (Desktop app)"/>
+
+                <TextBlock Text="Client Secret" FontSize="12" Foreground="#A89FB8" Margin="0,14,0,6"/>
+                <PasswordBox x:Name="ClientSecretBox" Padding="12,9" FontSize="14" Background="#0F0C18"
+                             Foreground="#F2EEF5" BorderBrush="#2C2740" BorderThickness="1">
+                    <PasswordBox.Template>
+                        <ControlTemplate TargetType="PasswordBox">
+                            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10">
+                                <ScrollViewer x:Name="PART_ContentHost" Margin="12,9"/>
+                            </Border>
+                        </ControlTemplate>
+                    </PasswordBox.Template>
+                </PasswordBox>
+
+                <TextBlock x:Name="LoginError" Foreground="#FF9A9A" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,0"/>
+
+                <Button x:Name="SignInButton" Content="Войти через Google" Style="{StaticResource Primary}"
+                        Margin="0,20,0,0" Click="SignIn_Click"/>
+
+                <TextBlock TextWrapping="Wrap" Foreground="#6F6786" FontSize="11" Margin="0,16,0,0"
+                           Text="Один раз создай OAuth-ключ в Google Cloud Console (Desktop app), вставь сюда — и войдёшь в свой Диск. Клиент подключается к твоему аккаунту, ничего не хранит у себя."/>
+                <TextBlock x:Name="HintLink" Text="Как получить Client ID" Foreground="#9ECBFF" FontSize="11"
+                           Cursor="Hand" Margin="0,8,0,0" MouseLeftButtonUp="Hint_Click"/>
+            </StackPanel>
+        </Border>
+
+        <!-- файлы -->
+        <Grid x:Name="FilesView" Visibility="Collapsed" Margin="24,20,24,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="0,0,0,14">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="34" Height="34" CornerRadius="11">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#8F7BFF" Offset="0"/>
+                                <GradientStop Color="#4AB8FF" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <TextBlock Text="werz_drive" FontSize="20" FontWeight="Bold" Foreground="#F2EEF5"
+                               VerticalAlignment="Center" Margin="12,0,0,0"/>
+                    <TextBlock x:Name="WhoText" FontSize="12" Foreground="#A89FB8" VerticalAlignment="Center"
+                               Margin="14,0,0,0"/>
+                </StackPanel>
+                <Button Content="Выйти" Style="{StaticResource Ghost}" HorizontalAlignment="Right"
+                        Padding="14,7" Click="Logout_Click"/>
+            </Grid>
+
+            <Grid Grid.Row="1" Margin="0,0,0,12">
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="Загрузить" Style="{StaticResource Primary}" Click="Upload_Click" Margin="0,0,8,0"/>
+                    <Button Content="Скачать" Style="{StaticResource Ghost}" Click="Download_Click" Margin="0,0,8,0"/>
+                    <Button Content="Удалить" Style="{StaticResource Ghost}" Click="Delete_Click" Margin="0,0,8,0"/>
+                    <Button Content="Обновить" Style="{StaticResource Ghost}" Click="Refresh_Click" Margin="0,0,8,0"/>
+                    <Button Content="← Назад" x:Name="BackButton" Style="{StaticResource Ghost}" Click="Back_Click"
+                            IsEnabled="False"/>
+                </StackPanel>
+                <TextBlock x:Name="UsageText" HorizontalAlignment="Right" VerticalAlignment="Center"
+                           FontSize="12" Foreground="#A89FB8"/>
+            </Grid>
+
+            <ProgressBar x:Name="Quota" Grid.Row="2" Style="{StaticResource QuotaBar}" Maximum="100" Value="0"
+                         Margin="0,0,0,10"/>
+
+            <TextBlock x:Name="PathText" Grid.Row="3" Foreground="#7E7694" FontSize="12" Margin="2,0,0,10"
+                       Text="Мой диск"/>
+
+            <ListBox x:Name="FilesList" Grid.Row="4" Background="Transparent" BorderThickness="0"
+                     ItemContainerStyle="{StaticResource Row}" SelectionMode="Extended"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     MouseDoubleClick="FilesList_DoubleClick">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="12,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="28"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="160"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Icon}" FontSize="16" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="#F2EEF5" FontSize="14"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                            <TextBlock Grid.Column="2" Text="{Binding SizeText}" Foreground="#A89FB8" FontSize="12"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="3" Text="{Binding DateText}" Foreground="#7E7694" FontSize="12"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <TextBlock x:Name="EmptyText" Grid.Row="4" Text="Пусто. Загрузи файл — он уйдёт в твой Google Диск."
+                       Foreground="#7E7694" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+
+            <TextBlock x:Name="StatusText" Grid.Row="5" Foreground="#A89FB8" FontSize="12"
+                       Margin="2,12,0,14" TextTrimming="CharacterEllipsis"/>
+        </Grid>
+    </Grid>
+</Window>

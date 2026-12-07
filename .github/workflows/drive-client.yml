@@ -1,0 +1,31 @@
+name: werz_drive client
+
+on:
+  push:
+    paths:
+      - "drive/desktop-cs/**"
+      - ".github/workflows/drive-client.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish
+        run: dotnet publish drive/desktop-cs/werz_drive/werz_drive.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out
+
+      - name: Collect
+        run: |
+          dir out
+          copy out\werz_drive.exe out\werz_drive_final.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: werz_drive
+          path: out/werz_drive.exe
