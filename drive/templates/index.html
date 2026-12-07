@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>werz_drive</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font:15px/1.5 system-ui,"Segoe UI",Roboto,sans-serif;color:#f2eef5;
+  background:radial-gradient(60% 50% at 15% 0%,#2b1440,transparent 70%),
+  radial-gradient(55% 45% at 90% 15%,#122f4a,transparent 72%),#0c0a12;padding:24px 16px 40px}
+.wrap{max-width:820px;margin:0 auto}
+header{display:flex;align-items:center;gap:12px;margin-bottom:22px;flex-wrap:wrap}
+.logo{width:34px;height:34px;border-radius:11px;background:linear-gradient(140deg,#9e7bff,#4ab8ff);box-shadow:0 0 18px rgba(124,139,255,.5)}
+h1{font-size:19px;margin:0;flex:1}
+.user{font-size:13px;color:#a89fb8}
+a.out{color:#9ecbff;font-size:13px;text-decoration:none;margin-left:12px}
+.quota{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px 18px;margin-bottom:18px}
+.quota .row{display:flex;justify-content:space-between;font-size:13px;color:#c9c2d8;margin-bottom:8px}
+.bar{height:7px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,#9e7bff,#4ab8ff)}
+.drop{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;cursor:pointer;
+  border:1.5px dashed rgba(255,255,255,.25);border-radius:16px;padding:30px 16px;text-align:center;
+  background:rgba(255,255,255,.03);transition:.2s}
+.drop.hover{border-color:#7c8bff;background:rgba(124,139,255,.1)}
+.drop b{font-size:15px}
+.drop span{font-size:12.5px;color:#a89fb8}
+#pick{display:none}
+#uploadBtn{display:none;width:100%;margin-top:12px;padding:12px;border:none;border-radius:12px;font:inherit;font-weight:600;
+  background:linear-gradient(140deg,#9e7bff,#4ab8ff);color:#0d0b14;cursor:pointer}
+#picked{margin-top:10px;font-size:13px;color:#c9c2d8}
+.errbar{background:rgba(255,80,80,.14);border:1px solid rgba(255,80,80,.4);color:#ffc9c9;padding:10px 12px;border-radius:10px;font-size:13px;margin-bottom:12px}
+h2{font-size:15px;margin:24px 0 10px;color:#c9c2d8;font-weight:600}
+.file{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.04);
+  border:1px solid rgba(255,255,255,.09);margin-bottom:8px}
+.ico{width:34px;height:34px;border-radius:10px;flex:0 0 auto;display:grid;place-items:center;font-size:15px;
+  background:rgba(124,139,255,.16);color:#b8c4ff}
+.meta{flex:1;min-width:0}
+.meta .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta .sub{font-size:12px;color:#a89fb8}
+.act{display:flex;gap:6px}
+.act a,.act button{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:inherit;
+  padding:7px 11px;border-radius:10px;font-size:13px;cursor:pointer;text-decoration:none}
+.act button.del{color:#ffb3b3}
+.empty{color:#a89fb8;font-size:13.5px;padding:16px 2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"></div>
+    <h1>werz_drive</h1>
+    <div class="user">{{ user.login }} <a class="out" href="/logout">Выйти</a></div>
+  </header>
+
+  {% if request.query_params.get('err') %}<div class="errbar">{{ request.query_params.get('err') }}</div>{% endif %}
+
+  <div class="quota">
+    <div class="row"><span>Занято {{ used }} из {{ total }}</span><span>Свободно {{ free }}</span></div>
+    <div class="bar"><i style="width:{{ percent }}%"></i></div>
+  </div>
+
+  <form method="post" action="/upload" enctype="multipart/form-data" id="form">
+    <label class="drop" id="drop" for="pick">
+      <b>Перетащи файлы или нажми</b>
+      <span>До 5 ГБ в сумме на аккаунт</span>
+    </label>
+    <input id="pick" name="file" type="file" multiple>
+    <button id="uploadBtn" type="submit">Загрузить</button>
+  </form>
+
+  <h2>Файлы</h2>
+  {% if files %}
+    {% for f in files %}
+    <div class="file">
+      <div class="ico">📄</div>
+      <div class="meta">
+        <div class="name">{{ f.name }}</div>
+        <div class="sub">{{ f.pretty }} · {{ f.created }}</div>
+      </div>
+      <div class="act">
+        <a href="{{ f.url }}">Скачать</a>
+        <form method="post" action="/delete/{{ f.id }}" style="margin:0" onsubmit="return confirm('Удалить {{ f.name }}?')">
+          <button class="del" type="submit">✕</button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+    <p class="empty">Пока пусто. Загрузи первый файл.</p>
+  {% endif %}
+</div>
+
+<script>
+const pick = document.getElementById('pick');
+const btn = document.getElementById('uploadBtn');
+const drop = document.getElementById('drop');
+const form = document.getElementById('form');
+let picked = [];
+
+pick.addEventListener('change', ()=>{
+  picked = Array.from(pick.files);
+  btn.style.display = picked.length ? 'block' : 'none';
+  btn.textContent = 'Загрузить ' + picked.length + (picked.length===1?' файл':' файлов');
+});
+
+['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev, e=>{e.preventDefault();drop.classList.add('hover')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev, e=>{e.preventDefault();drop.classList.remove('hover')}));
+drop.addEventListener('drop', e=>{
+  if(e.dataTransfer.files.length){
+    pick.files = e.dataTransfer.files;
+    pick.dispatchEvent(new Event('change'));
+  }
+});
+
+form.addEventListener('submit', ()=>{
+  btn.disabled = true;
+  btn.textContent = 'Загружаю…';
+});
+</script>
+</body>
+</html>
