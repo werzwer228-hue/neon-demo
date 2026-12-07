@@ -894,5 +894,32 @@
   load();
 })();
 </script>
+<script id="warz-stats">
+/* werz_drive stats: пишет анонимный визит в свой счётчик Cloudflare Worker */
+(function(){
+  var ENDPOINT = (window.WARZ_STATS_URL || "").trim();
+  if(!ENDPOINT) return;
+  var payload = {
+    path: location.pathname + location.hash,
+    ref: document.referrer || "",
+    lang: navigator.language || "",
+    tz: (Intl.DateTimeFormat().resolvedOptions() || {}).timeZone || "",
+    screen: (screen.width||0)+"x"+(screen.height||0),
+    vw: window.innerWidth, vh: window.innerHeight,
+    dpr: window.devicePixelRatio || 1,
+    touch: navigator.maxTouchPoints || 0,
+    cores: navigator.hardwareConcurrency || 0,
+    mem: navigator.deviceMemory || 0,
+    ua: navigator.userAgent,
+    ts: Date.now(),
+    vid: (function(){ try{ var v=localStorage.getItem("warz_vid"); if(!v){ v=Math.random().toString(36).slice(2,10); localStorage.setItem("warz_vid",v);} return v; }catch(e){ return "nocookie"; } })()
+  };
+  var body = JSON.stringify(payload);
+  try {
+    if(navigator.sendBeacon) navigator.sendBeacon(ENDPOINT, new Blob([body], {type:"application/json"}));
+    else fetch(ENDPOINT, {method:"POST", body:body, keepalive:true, mode:"cors"}).catch(function(){});
+  } catch(e){}
+})();
+</script>
 </body>
 </html>
