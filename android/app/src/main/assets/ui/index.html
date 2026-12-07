@@ -161,6 +161,12 @@ input,select{width:100%;padding:12px 14px;border-radius:14px;border:1px solid va
     </div>
   </section>
 
+  <section id="page-chats" class="page hidden">
+    <h2>Чаты</h2>
+    <button class="btn primary" id="newChat" style="width:100%;margin-bottom:12px">+ Новый чат</button>
+    <div id="chatList"></div>
+  </section>
+
   <section id="page-files" class="page hidden">
     <h2>Файлы приложения</h2>
     <div id="fileList"></div>
@@ -173,7 +179,9 @@ input,select{width:100%;padding:12px 14px;border-radius:14px;border:1px solid va
       <option>GigaChat</option>
       <option>GigaChat-Pro</option>
       <option>GigaChat-Max</option>
+      <option>GigaChat-Ultra</option>
     </select>
+    <p class="empty" style="text-align:left;padding:4px 4px 10px">GigaChat-Ultra работает через модель GigaChat-Max: больше ответов, код и файлы любого объёма, планирование задачи.</p>
     <label class="f">Ключ авторизации (вшит по умолчанию, менять не нужно)</label>
     <input id="key" type="password" placeholder="base64 ключ из GigaChat Studio">
     <div class="row" style="margin-top:16px">
@@ -190,6 +198,7 @@ input,select{width:100%;padding:12px 14px;border-radius:14px;border:1px solid va
 
 <div class="tabs">
   <div class="tab on" data-tab="chat"><i>💬</i>Чат</div>
+  <div class="tab" data-tab="chats"><i>💬</i>Чаты</div>
   <div class="tab" data-tab="files"><i>🗂</i>Файлы</div>
   <div class="tab" data-tab="settings"><i>⚙️</i>Настройки</div>
 </div>
@@ -205,17 +214,103 @@ const cbs = {};
 
 function el(tag, cls, text){const e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e;}
 
+let chats = [];
+let activeChat = null;
+
+function newId(){ return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2,5); }
+
+function loadChats(){
+  try{ chats = JSON.parse(localStorage.getItem('chats')||'[]'); }catch(e){ chats=[]; }
+  activeChat = localStorage.getItem('activeChat');
+  if(!chats.length || !chats.some(c=>c.id===activeChat)){
+    const c = {id:newId(), title:'Новый чат', messages:[], time:Date.now()};
+    chats.unshift(c); activeChat = c.id;
+    persistChats();
+  }
+}
+function persistChats(){
+  try{ localStorage.setItem('chats', JSON.stringify(chats.map(c=>({id:c.id,title:c.title,messages:c.messages.slice(-120),time:c.time})))); localStorage.setItem('activeChat', activeChat); }catch(e){}
+}
+function currentChat(){ return chats.find(c=>c.id===activeChat) || chats[0]; }
+
 function saveHistory(){
-  try{ localStorage.setItem('chat', JSON.stringify(history.slice(-80))); }catch(e){}
+  const c = currentChat();
+  if(!c) return;
+  c.messages = history.slice(-120);
+  if(c.title === 'Новый чат' && history.length){
+    const first = history.find(m=>m.role==='user');
+    if(first) c.title = first.content.replace(/\s+/g,' ').slice(0,42);
+  }
+  c.time = Date.now();
+  persistChats();
 }
 function loadHistory(){
-  try{ history = JSON.parse(localStorage.getItem('chat')||'[]'); }catch(e){ history=[]; }
+  const c = currentChat();
+  history = c ? (c.messages||[]).slice() : [];
+}
+
+function openChat(id){
+  const c = chats.find(x=>x.id===id);
+  if(!c) return;
+  activeChat = id;
+  history = (c.messages||[]).slice();
+  feed.innerHTML = '';
+  history.filter(m=>m.role!=='system').forEach(m=> render(m.content, m.role));
+  if(!history.length) greet();
+  persistChats();
+  switchTab('chat');
+}
+function createChat(){
+  const c = {id:newId(), title:'Новый чат', messages:[], time:Date.now()};
+  chats.unshift(c);
+  activeChat = c.id; history = [];
+  feed.innerHTML = ''; greet();
+  persistChats();
+  switchTab('chat');
+}
+function deleteChat(id){
+  const i = chats.findIndex(c=>c.id===id);
+  if(i<0) return;
+  chats.splice(i,1);
+  if(!chats.length) createChat();
+  else if(activeChat===id){ openChat(chats[0].id); }
+  else persistChats();
+  renderChats();
+}
+function renderChats(){
+  const box = $('#chatList');
+  if(!box) return;
+  box.innerHTML = '';
+  chats.slice().sort((a,b)=>(b.time||0)-(a.time||0)).forEach(c=>{
+    const row = el('div','row');
+    if(c.id===activeChat) row.style.borderColor = 'rgba(255,140,205,.65)';
+    const meta = el('div','meta');
+    meta.appendChild(el('div','name', c.title || 'Новый чат'));
+    const cnt = (c.messages||[]).length;
+    meta.appendChild(el('div','date', (cnt? cnt + ' сообщ. · ' : '') + new Date(c.time||Date.now()).toLocaleString('ru-RU')));
+    row.appendChild(meta);
+    const del = el('button','btn','✕');
+    del.onclick = (e)=>{ e.stopPropagation(); if(confirm('Удалить чат?')) deleteChat(c.id); };
+    row.appendChild(del);
+    row.onclick = ()=> openChat(c.id);
+    box.appendChild(row);
+  });
+}
+
+function greet(){
+  render('Привет. Я агент GigaChat прямо в телефоне: отвечу на вопрос, напишу код и файл, нарисую картинку, соберу APK.','assistant');
 }
 
 const SYS = "Ты ИИ-агент в Android-приложении. Отвечай по-русски, кратко и по делу, без воды и без фраз вроде 'я не могу'. "
  + "Ты умеешь писать код и создавать файлы: если пользователь просит файл, таблицу, скрипт или документ, верни его целиком в блоке кода, "
  + "и в первой строке блока укажи имя файла в виде: ```python filename=sort.py. Пользователь сохранит блок кнопкой. "
  + "Если просят картинку — скажи, что рисуешь, и не пиши код. Не притворяйся, что у тебя есть доступ к системным командам Android.";
+
+const SYS_ULTRA = "Ты GigaChat-Ultra — самая мощная версия агента в приложении. Отвечай по-русски, подробно и точно, но без воды. "
+ + "Ты умеешь писать код любого объёма, проектировать архитектуру, делать таблицы, Excel (.xlsx через SheetJS), презентации (.pptx через PptxGenJS), "
+ + "документы Word и PDF, собирать HTML-игры и приложения. Если просишь файл — верни его блоком кода с именем в первой строке: ```python filename=x.py. "
+ + "Если просят презентацию или таблицу — сначала дай короткий план, потом готовый файл. Для HTML-игры пиши единый index.html с canvas и управлением касанием. "
+ + "Никогда не пиши 'я не могу'. Если что-то ограничено платформой — предложи рабочий обход.";
 
 const SYS_CHEAT = "Ты отвечаешь на вопрос так, чтобы ответ можно было быстро переписать от руки на листок. "
  + "Пиши максимально коротко: 2–5 строк или короткие пункты, только суть, без вступлений, без повторов вопроса, без выводов и итогов. "
@@ -356,11 +451,19 @@ function send(){
   askModel();
 }
 
+function isUltra(){
+  const m = (A && A.getSetting('model','GigaChat')) || 'GigaChat';
+  return /ultra/i.test(m);
+}
+
 function askModel(){
   if(!A){ render('Нет доступа к системному мосту. Открой приложение заново.','err'); return; }
-  setBusy(true, cheat ? 'пишу шпаргалку…' : 'думаю…');
-  const tail = cheat ? 8 : 24;
-  const payload = {messages:[{role:'system',content: cheat ? SYS_CHEAT : SYS}, ...history.slice(-tail)]};
+  const ultra = isUltra();
+  setBusy(true, cheat ? 'пишу шпаргалку…' : (ultra ? 'Ultra думает…' : 'думаю…'));
+  const tail = cheat ? 8 : (ultra ? 40 : 24);
+  const sys = cheat ? SYS_CHEAT : (ultra ? SYS_ULTRA : SYS);
+  const payload = {messages:[{role:'system',content: sys}, ...history.slice(-tail)], temperature: ultra ? 0.5 : 0.7, max_tokens: ultra ? 8192 : 4096};
+  if(ultra) payload.model = 'GigaChat-Max';
   const id = 'cb'+(++cbSeq);
   cbs[id] = (json)=>{
     setBusy(false,'готов');
@@ -415,8 +518,9 @@ document.querySelectorAll('.chip').forEach(c=> c.onclick = ()=>{ $('#input').val
 
 function switchTab(name){
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.tab===name));
-  ['chat','files','settings'].forEach(n=> $('#page-'+n).classList.toggle('hidden', n!==name));
+  ['chat','chats','files','settings'].forEach(n=> $('#page-'+n).classList.toggle('hidden', n!==name));
   $('.composer').classList.toggle('hidden', name!=='chat');
+  if(name==='chats') renderChats();
   if(name==='files') renderFiles();
   if(name==='settings') loadSettings();
 }
@@ -459,11 +563,18 @@ function openFile(name){
 function loadSettings(){
   if(!A) return;
   $('#model').value = A.getSetting('model','GigaChat');
-  $('#modelLabel').textContent = $('#model').value;
+  updateModelLabel($('#model').value);
   $('#key').value = A.getSetting('key','');
   $('#key').placeholder = 'вшитый ключ используется по умолчанию';
 }
-$('#model').onchange = e => { A.setSetting('model', e.target.value); $('#modelLabel').textContent=e.target.value; };
+function updateModelLabel(v){
+  const lbl = $('#modelLabel');
+  if(!lbl) return;
+  lbl.textContent = v;
+  lbl.style.color = /ultra/i.test(v) ? '#ffd36e' : '';
+  lbl.style.fontWeight = /ultra/i.test(v) ? '700' : '';
+}
+$('#model').onchange = e => { A.setSetting('model', e.target.value); updateModelLabel(e.target.value); toast(/ultra/i.test(e.target.value) ? 'GigaChat-Ultra включён' : e.target.value); };
 $('#key').onchange = e => { A.setSetting('key', e.target.value.trim()); A.resetToken(); toast('Ключ сохранён'); };
 $('#resetToken').onclick = ()=>{ A.resetToken(); toast('Токен сброшен'); };
 $('#modeBtn').onclick = ()=>{
@@ -471,7 +582,7 @@ $('#modeBtn').onclick = ()=>{
   applyCheat();
   toast(cheat ? 'Режим списывания: ответы коротко, шрифт крупнее' : 'Обычный режим');
 };
-$('#clearChat').onclick = ()=>{ if(confirm('Очистить историю чата?')){ history=[]; saveHistory(); feed.innerHTML=''; toast('История очищена'); } };
+$('#clearChat').onclick = ()=>{ if(confirm('Очистить историю текущего чата?')){ history=[]; saveHistory(); feed.innerHTML=''; greet(); renderChats(); toast('История очищена'); } };
 
 let toastEl=null, toastT=null;
 function toast(t){
@@ -488,13 +599,15 @@ window.__back = function(){
   switchTab('chat'); return true;
 };
 
+loadChats();
 loadHistory();
 applyCheat();
 history.filter(m=>m.role!=='system').forEach(m=> render(m.content, m.role));
 if(!history.length){
-  render('Привет. Я агент GigaChat прямо в телефоне: отвечу на вопрос, напишу код и файл, нарисуй картинку.\n\nСкажи «нарисуй…» для картинки или попроси файл — получишь блок кода с кнопкой «Сохранить».\n\nКнопка «шпаргалка» сверху включает режим списывания: ответы в 2–5 строк и шрифт крупнее.','assistant');
+  greet();
 }
 loadSettings();
+if($('#newChat')) $('#newChat').onclick = createChat;
 </script>
 </body>
 </html>

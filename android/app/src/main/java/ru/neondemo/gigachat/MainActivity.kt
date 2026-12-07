@@ -181,7 +181,8 @@ class MainActivity : Activity() {
 
     private fun chatOnce(payload: String): String {
         val src = JSONObject(payload)
-        val model = src.optString("model", prefs.getString("model", "GigaChat") ?: "GigaChat")
+                var model = src.optString("model", prefs.getString("model", "GigaChat") ?: "GigaChat")
+        if (model.equals("GigaChat-Ultra", true)) model = "GigaChat-Max"
         val inMessages = src.getJSONArray("messages")
         val messages = JSONArray()
         for (i in 0 until inMessages.length()) {
