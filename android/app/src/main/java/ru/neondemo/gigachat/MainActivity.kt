@@ -286,19 +286,15 @@ class MainActivity : Activity() {
             val main = gh("/git/ref/heads/main")
             val baseSha = main.getJSONObject("object").getString("sha")
             val baseCommit = gh("/git/commits/$baseSha")
-            val tree = gh(
-                "/git/trees",
-                "POST",
-                JSONObject().put("base_tree", baseCommit.getJSONObject("tree").getString("sha"))
-                    .put("tree", JSONArray().put(
-                        JSONObject().put("path", "src/index.html").put("mode", "100644").put("type", "blob").put("content", html)
-                    ).put(
-                        JSONObject().put("path", "src/app.json").put("mode", "100644").put("type", "blob")
-                            .put("content", JSONObject().put("title", title)
-                                .put("package", "ru.gigabuild." + slug.replace("-", "").take(20) + System.currentTimeMillis() % 10000)
-                                .toString())
-                    ))
-            ).toString()
+            val treeBody = JSONObject()
+            val treeInner = JSONArray()
+            treeInner.put(JSONObject().put("path", "src/index.html").put("mode", "100644").put("type", "blob").put("content", html))
+            val appJson = JSONObject().put("title", title)
+                .put("package", "ru.gigabuild." + slug.replace("-", "").take(14) + (System.currentTimeMillis() % 100000))
+            treeInner.put(JSONObject().put("path", "src/app.json").put("mode", "100644").put("type", "blob").put("content", appJson.toString()))
+            treeBody.put("base_tree", baseCommit.getJSONObject("tree").getString("sha"))
+            treeBody.put("tree", treeInner)
+            val tree = gh("/git/trees", "POST", treeBody.toString()).toString()
             val commit = gh("/git/commits", "POST", JSONObject()
                 .put("message", "Build $title")
                 .put("tree", JSONObject(tree).getString("sha"))
