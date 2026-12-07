@@ -213,15 +213,7 @@ class MainActivity : Activity() {
         return dir
     }
 
-    private fun ensureTemplate(): File {
-        val tpl = File(filesDir(), "template.apk")
-        if (!tpl.exists() || tpl.length() < 50_000) {
-            assets.open("template.apk").use { input ->
-                tpl.outputStream().use { input.copyTo(it) }
-            }
-        }
-        return tpl
-    }
+
 
     private fun saveLocal(name: String, base64: String): JSONObject = try {
         val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "file.txt" }
@@ -297,7 +289,7 @@ class MainActivity : Activity() {
             val tree = gh(
                 "/git/trees",
                 "POST",
-                JSONObject().put("base_tree", baseCommit.getString("tree").let { JSONObject(baseCommit.toString()).getJSONObject("tree").getString("sha") })
+                JSONObject().put("base_tree", baseCommit.getJSONObject("tree").getString("sha"))
                     .put("tree", JSONArray().put(
                         JSONObject().put("path", "src/index.html").put("mode", "100644").put("type", "blob").put("content", html)
                     ).put(
@@ -311,7 +303,7 @@ class MainActivity : Activity() {
                 .put("parents", JSONArray().put(baseSha)).toString())
             gh("/git/refs", "POST", JSONObject()
                 .put("ref", "refs/heads/$branch")
-                .put("sha", JSONObject(commit).getString("sha")).toString())
+                .put("sha", commit.getString("sha")).toString())
 
             deliverObj(cb, JSONObject().put("ok", true).put("stage", "queued").put("branch", branch)
                 .put("message", "Сборка запущена. Обычно 2–4 минуты."))
@@ -381,22 +373,7 @@ class MainActivity : Activity() {
         return null
     }
 
-    /** Локальная сборка: шаблон угнанного APK + подмена assets. */
-    private fun buildApkLocal(spec: JSONObject, cb: String): JSONObject {
-        val title = spec.optString("title", "Моя игра").take(40)
-        val html = spec.optString("html")
-        if (html.length < 20) throw IllegalStateException("модель не прислала код игры")
-        val tpl = ensureTemplate()
-        val out = File(filesDir(), title.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".apk")
-        val manifest = ApkBuilder.rewriteManifest(tpl, spec.optString("package", ""), title)
-        ApkBuilder.rebuild(tpl, out, manifest, html.toByteArray(Charsets.UTF_8))
-        try {
-            val signer = ApkBuilderSigner(this)
-            signer.signAndroidDebug(out)
-        } catch (_: Throwable) {
-        }
-        return JSONObject().put("ok", true).put("name", out.name).put("size", out.length())
-    }
+
 
     inner class Bridge {
         @JavascriptInterface
@@ -439,7 +416,7 @@ class MainActivity : Activity() {
         fun listFiles(): String {
             val arr = JSONArray()
             filesDir().listFiles()?.sortedByDescending { it.lastModified() }?.forEach { f ->
-                if (f.isFile && f.name != "template.apk") arr.put(
+                if (f.isFile) arr.put(
                     JSONObject().put("name", f.name).put("size", f.length()).put("time", f.lastModified())
                 )
             }
@@ -546,13 +523,12 @@ class MainActivity : Activity() {
                     val spec = JSONObject(specJson)
                     deliverObj(cb, JSONObject().put("ok", true).put("stage", "started"))
                     val token = prefs.getString("gh_token", "").orEmpty().ifBlank { DEFAULT_BUILD_TOKEN }
-                    if (token.isNotBlank()) {
-                        buildApkRemote(spec, cb)
-                    } else {
-                        val r = buildApkLocal(spec, cb)
-                        r.put("stage", "done")
-                        deliverObj(cb, r)
+                    if (token.isBlank()) {
+                        deliverObj(cb, JSONObject().put("ok", false)
+                            .put("error", "Нет токена сборки. GitHub прислал токен, но он не вшит в APK — вставь в Настройки → Токен сборки."))
+                        return@execute
                     }
+                    buildApkRemote(spec, cb)
                 } catch (e: Throwable) {
                     deliverObj(cb, JSONObject().put("ok", false).put("error", e.message ?: e.javaClass.simpleName))
                 }
