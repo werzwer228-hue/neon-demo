@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -181,11 +181,17 @@ def do_register(request: Request, login: str = Form(...), password: str = Form(.
         except sqlite3.IntegrityError:
             err = "Этот логин уже занят"
     if err:
+        if request.query_params.get("format") == "json":
+            return JSONResponse({"ok": False, "error": err}, status_code=400)
         return templates.TemplateResponse(
             request, "login.html", {"request": request, "error": err, "reg": True, "login": login}
         )
     with db() as c:
         row = c.execute("SELECT id FROM users WHERE login=?", (login,)).fetchone()
+    if request.query_params.get("format") == "json":
+        resp = JSONResponse({"ok": True, "login": login})
+        set_cookie(resp, make_session(row["id"]))
+        return resp
     resp = RedirectResponse("/", status_code=303)
     set_cookie(resp, make_session(row["id"]))
     return resp
@@ -195,13 +201,20 @@ def do_register(request: Request, login: str = Form(...), password: str = Form(.
 def do_login(request: Request, login: str = Form(...), password: str = Form(...)):
     with db() as c:
         row = c.execute("SELECT * FROM users WHERE login=?", (login.strip(),)).fetchone()
+    wants_json = request.query_params.get("format") == "json"
     if not row or not hmac.compare_digest(row["pw_hash"], hash_pw(password, row["salt"])):
+        if wants_json:
+            return JSONResponse({"ok": False, "error": "Неверный логин или пароль"}, status_code=401)
         return templates.TemplateResponse(
             request,
             "login.html",
             {"request": request, "error": "Неверный логин или пароль", "reg": False, "login": login},
             status_code=401,
         )
+    if request.query_params.get("format") == "json":
+        resp = JSONResponse({"ok": True, "login": row["login"]})
+        set_cookie(resp, make_session(row["id"]))
+        return resp
     resp = RedirectResponse("/", status_code=303)
     set_cookie(resp, make_session(row["id"]))
     return resp
@@ -256,6 +269,8 @@ async def upload(request: Request, file: list[UploadFile] = File(...)):
             )
             c.execute("UPDATE users SET used=? WHERE id=?", (used, u["id"]))
         saved += 1
+    if request.query_params.get("format") == "json":
+        return JSONResponse({"ok": not errors, "saved": saved, "errors": errors})
     return RedirectResponse("/" + ("?err=" + quote("; ".join(errors)) if errors else ""), status_code=303)
 
 
@@ -285,8 +300,40 @@ def delete(fid: str, request: Request):
             (user_root(u["id"]) / fid).unlink(missing_ok=True)
             c.execute("DELETE FROM files WHERE id=?", (fid,))
             c.execute("UPDATE users SET used=MAX(0,used-?) WHERE id=?", (row["size"], u["id"]))
+    if request.query_params.get("format") == "json":
+        return JSONResponse({"ok": True})
     return RedirectResponse("/", status_code=303)
 
 @app.get("/health")
 def health():
     return {"ok": True, "service": "werz_drive"}
+
+@app.get("/api/state")
+def api_state(request: Request):
+    u = current_user(request)
+    if not u:
+        raise HTTPException(401, "login")
+    with db() as c:
+        rows = c.execute(
+            "SELECT id, name, size, created FROM files WHERE user_id=? ORDER BY created DESC",
+            (u["id"],),
+        ).fetchall()
+    files = [
+        {
+            "id": r["id"],
+            "name": r["name"],
+            "size": r["size"],
+            "pretty": fmt_size(r["size"]),
+            "created": time.strftime("%d.%m.%Y %H:%M", time.localtime(r["created"])),
+        }
+        for r in rows
+    ]
+    return {
+        "login": u["login"],
+        "used": fmt_size(u["used"]),
+        "total": fmt_size(QUOTA),
+        "free": fmt_size(QUOTA - u["used"]),
+        "used_bytes": u["used"],
+        "quota_bytes": QUOTA,
+        "files": files,
+    }
