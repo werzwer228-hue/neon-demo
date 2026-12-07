@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>werz_stats</AssemblyName>
+    <RootNamespace>warz_stats_console</RootNamespace>
+    <Version>1.0.0</Version>
+    <AssemblyTitle>werz stats</AssemblyTitle>
+    <Product>werz stats</Product>
+  </PropertyGroup>
+
+</Project>
