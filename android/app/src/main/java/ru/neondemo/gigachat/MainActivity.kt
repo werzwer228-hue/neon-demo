@@ -294,7 +294,9 @@ class MainActivity : Activity() {
                         JSONObject().put("path", "src/index.html").put("mode", "100644").put("type", "blob").put("content", html)
                     ).put(
                         JSONObject().put("path", "src/app.json").put("mode", "100644").put("type", "blob")
-                            .put("content", JSONObject().put("title", title).put("package", "ru.gigabuild." + slug.replace("-", "").take(20) + System.currentTimeMillis() % 10000).toString())
+                            .put("content", JSONObject().put("title", title)
+                                .put("package", "ru.gigabuild." + slug.replace("-", "").take(20) + System.currentTimeMillis() % 10000)
+                                .toString())
                     ))
             ).toString()
             val commit = gh("/git/commits", "POST", JSONObject()
