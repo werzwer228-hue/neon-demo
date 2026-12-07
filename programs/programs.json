@@ -108,5 +108,15 @@
     "version": "1.4",
     "size": "3,4 МБ",
     "date": "2026-12-06"
+  },
+  {
+    "title": "werz_drive — клиент Google Диска",
+    "url": "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/werz_drive.exe",
+    "icon": "assets/icons/agent.jpg",
+    "description": "Приложение для ПК: подключаешь свой Google-аккаунт и работаешь с файлами Диска.",
+    "details": "Клиент Google Диска на C# (WPF):\n— вход через свой Google-аккаунт (открывается браузер, выбираешь аккаунт, приложение ловит ответ само);\n— файлы и папки с Диска, навигация вглубь двойным кликом, кнопка «Назад»;\n— загрузка кнопкой или перетаскиванием файла в окно, прогресс в статусе;\n— скачивание в выбранную папку, удаление;\n— полоска занятого места из твоего аккаунта (Google даёт 15 ГБ бесплатно).\n\nНастройка один раз (5 минут):\n1. console.cloud.google.com → создать проект.\n2. APIs & Services → Enable APIs → Google Drive API.\n3. OAuth consent screen → External → добавить себя в Test users.\n4. Credentials → Create credentials → OAuth client ID → Desktop app.\n5. Скопируй Client ID и Client secret в поля приложения → «Войти через Google».\n\nДва человека: каждый входит в свой Google-аккаунт — файлы не пересекаются.",
+    "version": "1.0",
+    "size": "0,2 МБ",
+    "date": "2026-12-07"
   }
 ]
