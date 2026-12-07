@@ -90,6 +90,16 @@
     "date": "2026-12-06"
   },
   {
+    "title": "werz_drive",
+    "url": "https://github.com/werzwer228-hue/neon-demo/tree/main/drive",
+    "icon": "assets/icons/agent.jpg",
+    "description": "Облако в стиле Google Диска: вход по логину и паролю, 5 ГБ бесплатно.",
+    "details": "Аналог Google Диска — своё облако на Python:\n— регистрация по логину и паролю, вход по сессии в cookie;\n— каждому аккаунту «вечно бесплатно» выдаётся квота 5 ГБ, лимит проверяется при загрузке;\n— загрузка перетаскиванием или кнопкой, список файлов с размером и датой, скачивание и удаление;\n— полоска занятого места.\n\nКак запустить у себя или в интернете: в репозитории папка drive/ — готов Dockerfile и инструкция для Hugging Face Spaces (бесплатно, без карты).",
+    "version": "1.0",
+    "size": "веб",
+    "date": "2026-12-07"
+  },
+  {
     "title": "ИИ-агент GigaChat (Android)",
     "url": "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/GigaChatAgent.apk",
     "icon": "assets/icons/agent.jpg",
