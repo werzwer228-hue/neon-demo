@@ -246,6 +246,22 @@ function render(text, role){
         b.onclick = () => saveFile(p.filename, p.code, b);
         bar.appendChild(b); m.appendChild(bar);
       }
+      if((p.lang==='html' || /<canvas|<script/i.test(p.code)) && A){
+        const bar2 = el('div','filecard');
+        const play = el('button','btn','Играть');
+        play.onclick = () => {
+          const b64 = btoa(unescape(encodeURIComponent(p.code)));
+          const r = JSON.parse(A.saveBase64('game.html', b64));
+          if(r.ok) A.play(r.name);
+        };
+        const apk = el('button','btn primary','Собрать APK');
+        apk.onclick = () => {
+          const title = (p.filename||'игра').replace(/\.html?$/i,'');
+          buildApk(title, p.code, apk);
+        };
+        bar2.appendChild(play); bar2.appendChild(apk);
+        m.appendChild(bar2);
+      }
     } else if(p.type==='text'){
       m.appendChild(document.createTextNode(p.text));
     } else if(p.type==='img'){
@@ -279,6 +295,43 @@ function saveFile(name, content, btn){
   const res = JSON.parse(A.saveBase64(name, b64));
   if(res.ok){ btn.textContent='Сохранено: '+res.name; btn.disabled=true; btn.classList.add('primary'); toast('Файл сохранён'); }
   else { btn.textContent='Ошибка: '+res.error; }
+}
+
+function buildApk(title, html, btn){
+  if(!A) return;
+  const pkg = 'ru.gigabuild.' + title.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,18).replace(/^(\d)/,'a$1') || 'game';
+  const id = 'cb'+(++cbSeq);
+  btn.textContent = 'Собираю APK…';
+  btn.disabled = true;
+  cbs[id] = (json)=>{
+    if(json.stage === 'started'){ setBusy(true,'собираю APK…'); return; }
+    if(json.stage === 'queued'){
+      if(json.message) {$('#statusText').textContent = 'сборка 2–4 мин';}
+      cbs[id] = (json2)=>{ handleBuildResult(json2, btn); };
+      return;
+    }
+    handleBuildResult(json, btn);
+  };
+  A.buildApp(JSON.stringify({title:title, package:pkg, html:html}), id);
+}
+
+function handleBuildResult(json, btn){
+  setBusy(false,'готов');
+  if(json.ok && json.name){
+    btn.textContent = 'Готово: ' + json.name;
+    const bar = btn.parentElement;
+    const inst = el('button','btn primary','Установить');
+    inst.onclick = () => A.install(json.name);
+    const sh = el('button','btn','↗');
+    sh.onclick = () => A.share(json.name);
+    bar.appendChild(inst); bar.appendChild(sh);
+    toast('APK собран: ' + json.name);
+  } else {
+    btn.textContent = 'Собрать APK';
+    btn.disabled = false;
+    toast(json.error || 'Не удалось собрать');
+    render('Сборка APK: ' + (json.error || 'неизвестная ошибка'), 'err');
+  }
 }
 function saveImage(src, btn){
   if(!A) return;

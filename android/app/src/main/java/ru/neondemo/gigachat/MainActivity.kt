@@ -1,4 +1,4 @@
-package ru.neondemo.gigachat
+﻿package ru.neondemo.gigachat
 
 import android.app.Activity
 import android.content.Context
