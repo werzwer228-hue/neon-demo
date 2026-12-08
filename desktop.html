@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>werz desktop</title>
+<style>
+:root{
+  --glass:rgba(255,255,255,.14);
+  --glass-strong:rgba(255,255,255,.22);
+  --line:rgba(255,255,255,.28);
+  --ink:#ffffff;
+  --shadow:0 18px 48px rgba(0,0,0,.38);
+  --r:18px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{
+  font:14px/1.45 -apple-system,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+  color:var(--ink);overflow:hidden;
+  background:#1a0e22;
+  user-select:none;
+}
+#wall{
+  position:fixed;inset:0;z-index:-2;
+  background-image:url("assets/wall-desktop.jpg");
+  background-size:cover;background-position:center;
+  transition:filter .35s ease;
+}
+#wall::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(0,0,0,.18),rgba(0,0,0,.35));
+}
+body[data-theme="dark"] #wall{filter:saturate(.7) brightness(.55)}
+body[data-theme="light"] #wall{filter:saturate(1.1) brightness(1.15)}
+
+/* ---------- верхняя панель (menu bar) ---------- */
+.menubar{
+  position:fixed;top:0;left:0;right:0;height:30px;z-index:100;
+  display:flex;align-items:center;gap:18px;padding:0 14px;
+  background:rgba(20,10,28,.42);
+  backdrop-filter:blur(26px) saturate(180%);
+  -webkit-backdrop-filter:blur(26px) saturate(180%);
+  border-bottom:1px solid rgba(255,255,255,.14);
+  font-size:12.5px;font-weight:500;
+}
+.menubar .apple{font-weight:700;font-size:15px;opacity:.95}
+.menubar .item{padding:2px 8px;border-radius:6px;cursor:pointer;opacity:.92}
+.menubar .item:hover{background:rgba(255,255,255,.16)}
+.menubar .right{margin-left:auto;display:flex;align-items:center;gap:14px}
+.menubar .clock{font-variant-numeric:tabular-nums}
+
+/* ---------- иконки на рабочем столе ---------- */
+.desktop{position:absolute;inset:30px 0 70px 0;padding:18px}
+.icons{display:flex;flex-direction:column;flex-wrap:wrap;gap:6px;height:100%;align-content:flex-start}
+.icon{
+  width:94px;padding:8px 4px 6px;border-radius:12px;text-align:center;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;gap:6px;
+  transition:background .15s,transform .12s;border:1px solid transparent;
+}
+.icon:hover{background:rgba(255,255,255,.14)}
+.icon.selected{background:rgba(255,255,255,.24);border-color:rgba(255,255,255,.4)}
+.icon img,.icon .glyph{
+  width:52px;height:52px;border-radius:14px;object-fit:cover;display:grid;place-items:center;
+  font-size:26px;background:linear-gradient(150deg,rgba(255,255,255,.22),rgba(255,255,255,.08));
+  box-shadow:0 8px 20px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35);
+}
+.icon .glyph.folder{background:linear-gradient(160deg,#7fb3ff,#5a8de0);font-size:24px}
+.icon span{
+  font-size:11.5px;line-height:1.25;font-weight:600;color:#fff;
+  text-shadow:0 1px 3px rgba(0,0,0,.65),0 0 12px rgba(0,0,0,.4);
+  max-width:88px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical
+}
+
+/* ---------- док ---------- */
+.dock{
+  position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:100;
+  display:flex;align-items:flex-end;gap:10px;padding:9px 14px;
+  background:rgba(255,255,255,.16);
+  backdrop-filter:blur(30px) saturate(180%);
+  -webkit-backdrop-filter:blur(30px) saturate(180%);
+  border:1px solid rgba(255,255,255,.28);
+  border-radius:22px;box-shadow:var(--shadow);
+}
+.dock .app{
+  width:52px;height:52px;border-radius:14px;cursor:pointer;position:relative;
+  display:grid;place-items:center;font-size:25px;overflow:hidden;
+  background:linear-gradient(150deg,rgba(255,255,255,.2),rgba(255,255,255,.06));
+  transition:transform .16s cubic-bezier(.22,1,.36,1);
+}
+.dock .app:hover{transform:translateY(-8px) scale(1.12)}
+.dock .app img{width:100%;height:100%;object-fit:cover}
+.dock .app::after{
+  content:"";position:absolute;bottom:-5px;width:4px;height:4px;border-radius:50%;
+  background:#fff;opacity:0;transition:.2s
+}
+.dock .app.running::after{opacity:1}
+
+/* ---------- окна ---------- */
+.win{
+  position:absolute;z-index:50;min-width:320px;min-height:220px;
+  background:rgba(28,18,36,.72);
+  backdrop-filter:blur(34px) saturate(180%);
+  -webkit-backdrop-filter:blur(34px) saturate(180%);
+  border:1px solid rgba(255,255,255,.22);
+  border-radius:14px;box-shadow:0 26px 60px rgba(0,0,0,.5);
+  display:flex;flex-direction:column;overflow:hidden;
+  animation:open .22s cubic-bezier(.22,1,.36,1);
+}
+@keyframes open{from{opacity:0;transform:scale(.94) translateY(10px)}}
+.win .titlebar{
+  height:38px;flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:0 12px;
+  background:rgba(255,255,255,.07);border-bottom:1px solid rgba(255,255,255,.12);cursor:grab;
+}
+.win .lights{display:flex;gap:7px}
+.win .light{width:12px;height:12px;border-radius:50%}
+.win .light.close{background:#ff5f57}
+.win .light.min{background:#febc2e}
+.win .light.max{background:#28c840}
+.win .light{cursor:pointer}
+.win .title{flex:1;text-align:center;font-size:12.5px;font-weight:600;opacity:.9;margin-right:44px}
+.win .body{flex:1;overflow:auto;padding:14px}
+
+/* настройки */
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.09)}
+.set-row:last-child{border-bottom:none}
+.set-row b{font-weight:600;font-size:13px}
+.set-row small{display:block;color:rgba(255,255,255,.55);font-size:11.5px}
+.seg{display:flex;gap:4px;background:rgba(0,0,0,.28);padding:3px;border-radius:9px}
+.seg button{appearance:none;border:none;background:transparent;color:#fff;padding:5px 12px;border-radius:7px;cursor:pointer;font-size:12px}
+.seg button.on{background:rgba(255,255,255,.26)}
+.sws{display:flex;gap:8px}
+.sws i{width:26px;height:26px;border-radius:50%;cursor:pointer;border:2px solid transparent}
+.sws i.on{border-color:#fff}
+
+/* заметки */
+textarea{
+  width:100%;height:100%;min-height:260px;resize:none;border:none;outline:none;
+  background:transparent;color:#fff;font:14px/1.6 "Segoe UI",sans-serif;
+}
+.notes-foot{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:rgba(255,255,255,.55)}
+
+/* файловый менеджер */
+.fm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.fm-item{padding:10px;border-radius:12px;cursor:pointer;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
+.fm-item:hover{background:rgba(255,255,255,.14)}
+.fm-item b{display:block;font-size:12.5px;margin-bottom:2px}
+.fm-item small{color:rgba(255,255,255,.55);font-size:11px}
+.fm-item .ico{font-size:22px;margin-bottom:4px}
+.crumb{font-size:12px;color:rgba(255,255,255,.65);margin-bottom:10px}
+
+/* контекст-меню */
+.ctx{position:fixed;z-index:200;background:rgba(34,22,44,.94);backdrop-filter:blur(20px);
+  border:1px solid rgba(255,255,255,.2);border-radius:11px;padding:5px;min-width:170px;
+  box-shadow:0 18px 40px rgba(0,0,0,.5);display:none}
+.ctx button{display:block;width:100%;text-align:left;background:none;border:none;color:#fff;
+  padding:7px 11px;border-radius:7px;font-size:12.5px;cursor:pointer}
+.ctx button:hover{background:rgba(255,255,255,.16)}
+.ctx hr{border:none;border-top:1px solid rgba(255,255,255,.14);margin:4px 6px}
+
+/* мобильная адаптация */
+@media (max-width:640px){
+  .desktop{inset:30px 0 78px 0;padding:10px}
+  .icons{flex-direction:row;align-content:flex-start;height:auto;flex-wrap:wrap}
+  .icon{width:76px}
+  .icon img,.icon .glyph{width:44px;height:44px;font-size:22px}
+  .icon span{font-size:10.5px;max-width:70px}
+  .dock{gap:6px;padding:7px 9px;bottom:10px}
+  .dock .app{width:44px;height:44px;font-size:21px}
+  .win{left:4vw !important;width:92vw !important;top:44px !important}
+}
+</style>
+</head>
+<body data-theme="auto">
+
+<div id="wall" aria-hidden="true"></div>
+
+<div class="menubar">
+  <span class="apple">⌘</span>
+  <span class="item" data-act="about">werz desktop</span>
+  <span class="item" data-act="settings">Настройки</span>
+  <span class="item" data-act="notes">Заметки</span>
+  <div class="right">
+    <span class="item" id="themeToggle" title="Тема">◐</span>
+    <span class="clock" id="clock">--:--</span>
+  </div>
+</div>
+
+<div class="desktop">
+  <div class="icons" id="icons"></div>
+</div>
+
+<div class="dock" id="dock"></div>
+
+<div class="ctx" id="ctx">
+  <button data-act="open">Открыть</button>
+  <button data-act="download">Скачать</button>
+  <hr>
+  <button data-act="refresh">Обновить рабочий стол</button>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const store = {
+  get(k, d){ try { const v = localStorage.getItem("werz." + k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem("werz." + k, JSON.stringify(v)); } catch(e){} }
+};
+
+/* ---------- часы ---------- */
+function tick(){
+  const d = new Date();
+  $("#clock").textContent = d.toLocaleDateString("ru-RU", { weekday:"short", day:"numeric", month:"short" }) +
+    "  " + d.toLocaleTimeString("ru-RU", { hour:"2-digit", minute:"2-digit" });
+}
+tick(); setInterval(tick, 15000);
+
+/* ---------- темы ---------- */
+const THEMES = { auto:"", dark:"dark", light:"light" };
+function applyTheme(t){
+  document.body.dataset.theme = t;
+  store.set("theme", t);
+}
+applyTheme(store.get("theme", "auto"));
+$("#themeToggle").onclick = () => {
+  const order = ["auto","dark","light"];
+  const cur = document.body.dataset.theme;
+  applyTheme(order[(order.indexOf(cur) + 1) % order.length]);
+};
+
+/* ---------- окна ---------- */
+const Z = { base: 50 };
+function focusWin(w){ w.style.zIndex = ++Z.base; }
+
+function makeWindow({ id, title, width = 520, height = 360, content, onMount }){
+  const existing = document.getElementById("win-" + id);
+  if (existing){ focusWin(existing); existing.animate([{opacity:.6},{opacity:1}],{duration:150}); return existing; }
+
+  const w = document.createElement("div");
+  w.className = "win"; w.id = "win-" + id;
+  w.style.width = width + "px"; w.style.height = height + "px";
+  const left = Math.max(12, (window.innerWidth - width)/2 + (Math.random()*60-30));
+  const top = Math.max(44, (window.innerHeight - height)/2 + (Math.random()*40-20));
+  w.style.left = left + "px"; w.style.top = top + "px";
+
+  w.innerHTML = `
+    <div class="titlebar">
+      <div class="lights">
+        <span class="light close" data-w="close"></span>
+        <span class="light min" data-w="min"></span>
+        <span class="light max" data-w="max"></span>
+      </div>
+      <div class="title">${title}</div>
+    </div>
+    <div class="body"></div>`;
+  w.querySelector(".body").innerHTML = content || "";
+  document.body.appendChild(w);
+  focusWin(w);
+  w.addEventListener("mousedown", () => focusWin(w));
+
+  w.querySelector('[data-w="close"]').onclick = () => w.remove();
+  w.querySelector('[data-w="min"]').onclick = () => { w.style.display = "none"; markDock(false); };
+  w.querySelector('[data-w="max"]').onclick = () => {
+    if (w.dataset.max === "1"){
+      Object.assign(w.style, w._prev);
+      w.dataset.max = "0";
+    } else {
+      w._prev = { left: w.style.left, top: w.style.top, width: w.style.width, height: w.style.height };
+      Object.assign(w.style, { left:"12px", top:"40px", width:(window.innerWidth-24)+"px", height:(window.innerHeight-120)+"px" });
+      w.dataset.max = "1";
+    }
+  };
+
+  const bar = w.querySelector(".titlebar");
+  let drag = null;
+  bar.addEventListener("mousedown", e => {
+    if (e.target.classList.contains("light")) return;
+    drag = { x: e.clientX - w.offsetLeft, y: e.clientY - w.offsetTop };
+    bar.style.cursor = "grabbing";
+  });
+  window.addEventListener("mousemove", e => {
+    if (!drag) return;
+    w.style.left = Math.max(-w.offsetWidth + 80, Math.min(window.innerWidth - 80, e.clientX - drag.x)) + "px";
+    w.style.top = Math.max(32, Math.min(window.innerHeight - 40, e.clientY - drag.y)) + "px";
+  });
+  window.addEventListener("mouseup", () => { drag = null; bar.style.cursor = "grab"; });
+
+  if (onMount) onMount(w);
+  return w;
+}
+
+/* ---------- приложения ---------- */
+
+function openSettings(){
+  makeWindow({
+    id: "settings", title: "Настройки", width: 470, height: 400,
+    content: `
+      <div class="set-row">
+        <div><b>Обои</b><small>Фон рабочего стола</small></div>
+        <div class="seg">
+          <button data-wall="assets/wall-desktop.jpg">широкие</button>
+          <button data-wall="assets/wall-phone.jpg">вертикальные</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <div><b>Тема</b><small>Яркость рабочего стола</small></div>
+        <div class="seg">
+          <button data-t="auto">авто</button>
+          <button data-t="dark">тёмная</button>
+          <button data-t="light">светлая</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <div><b>Акцент иконок</b><small>Цвет папок</small></div>
+        <div class="sws">
+          <i data-accent="#5a8de0" style="background:#5a8de0"></i>
+          <i data-accent="#e05a9c" style="background:#e05a9c"></i>
+          <i data-accent="#5ad0a0" style="background:#5ad0a0"></i>
+          <i data-accent="#e0a85a" style="background:#e0a85a"></i>
+        </div>
+      </div>
+      <div class="set-row">
+        <div><b>Сброс</b><small>Вернуть позиции иконок</small></div>
+        <button class="seg" id="resetIcons" style="background:rgba(255,255,255,.12);border-radius:9px;padding:6px 12px;color:#fff;cursor:pointer;border:1px solid rgba(255,255,255,.2)">сбросить</button>
+      </div>`,
+    onMount(w){
+      w.querySelectorAll("[data-wall]").forEach(b => b.onclick = () => {
+        document.getElementById("wall").style.backgroundImage = `url("${b.dataset.wall}")`;
+        store.set("wall", b.dataset.wall);
+      });
+      w.querySelectorAll("[data-t]").forEach(b => b.onclick = () => applyTheme(b.dataset.t));
+      w.querySelectorAll("[data-accent]").forEach(b => b.onclick = () => {
+        document.documentElement.style.setProperty("--folder", b.dataset.accent);
+        document.querySelectorAll(".glyph.folder").forEach(f => f.style.background = `linear-gradient(160deg,${b.dataset.accent},${shade(b.dataset.accent, -30)})`);
+        store.set("accent", b.dataset.accent);
+      });
+      w.querySelector("#resetIcons").onclick = () => { store.set("iconPos", {}); location.reload(); };
+    }
+  });
+}
+
+function shade(hex, pct){
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.max(0, Math.min(255, (n >> 16) + pct));
+  const g = Math.max(0, Math.min(255, ((n >> 8) & 255) + pct));
+  const b = Math.max(0, Math.min(255, (n & 255) + pct));
+  return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+}
+
+function openNotes(){
+  makeWindow({
+    id: "notes", title: "Заметки", width: 520, height: 420, content: `
+      <textarea id="noteArea" placeholder="Пиши сюда. Сохраняется само."></textarea>
+      <div class="notes-foot"><span id="noteSave">сохранено</span><span id="noteCount">0 символов</span></div>`,
+    onMount(w){
+      const a = w.querySelector("#noteArea");
+      a.value = store.get("note", "");
+      const count = w.querySelector("#noteCount");
+      const state = w.querySelector("#noteSave");
+      const upd = () => { count.textContent = a.value.length + " символов"; };
+      upd();
+      let t;
+      a.addEventListener("input", () => {
+        upd(); state.textContent = "пишу…";
+        clearTimeout(t);
+        t = setTimeout(() => { store.set("note", a.value); state.textContent = "сохранено"; }, 400);
+      });
+      a.focus();
+    }
+  });
+}
+
+const FOLDERS = {
+  "GigaChat": { glyph: "🤖", items: [
+    { name: "GigaChat — стекло", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/gigachat-agent-web.exe", kind: "exe" },
+    { name: "GigaChat — консоль", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/gigachat-agent-cli.exe", kind: "exe" },
+    { name: "GigaChat — терминал", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/gigachat-agent-tui.exe", kind: "exe" },
+    { name: "Установщик", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/gigachat-agent-setup.exe", kind: "exe" },
+    { name: "Голосовая Аиса", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/werz_voice_anime.exe", kind: "exe" }
+  ]},
+  "Android": { glyph: "📱", items: [
+    { name: "GigaChat-Agent.apk", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/GigaChatAgent.apk", kind: "apk" }
+  ]},
+  "Облако": { glyph: "☁️", items: [
+    { name: "werz_drive (Google)", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/werz_drive.exe", kind: "exe" }
+  ]},
+  "Оболочка": { glyph: "🪟", items: [
+    { name: "AnimeShell", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/AnimeShell.exe", kind: "exe" }
+  ]},
+  "Игры": { glyph: "🎮", items: [
+    { name: "Minecraft Launcher", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/McLauncher.exe", kind: "exe" }
+  ]}
+};
+
+function openFolder(name){
+  const f = FOLDERS[name];
+  const items = f.items.map(it => `
+    <div class="fm-item" data-url="${it.url}" data-name="${it.name}">
+      <div class="ico">${it.kind === "apk" ? "📦" : "⚙️"}</div>
+      <b>${it.name}</b>
+      <small>${it.kind.toUpperCase()} · скачать</small>
+    </div>`).join("");
+  const w = makeWindow({
+    id: "fm-" + name, title: name, width: 620, height: 380,
+    content: `<div class="crumb">Мой диск / ${name}</div><div class="fm-grid">${items}</div>`,
+    onMount(w){
+      w.querySelectorAll(".fm-item").forEach(el => {
+        el.onclick = () => window.open(el.dataset.url, "_blank", "noopener");
+        el.oncontextmenu = e => { e.preventDefault(); showCtx(e.clientX, e.clientY, el.dataset.url); };
+      });
+    }
+  });
+  return w;
+}
+
+/* ---------- контекст-меню ---------- */
+const ctx = $("#ctx");
+let ctxUrl = "";
+function showCtx(x, y, url){
+  ctxUrl = url || "";
+  ctx.style.display = "block";
+  ctx.style.left = Math.min(x, window.innerWidth - 190) + "px";
+  ctx.style.top = Math.min(y, window.innerHeight - 150) + "px";
+}
+document.addEventListener("click", e => { if (!ctx.contains(e.target)) ctx.style.display = "none"; });
+ctx.querySelector('[data-act="open"]').onclick = () => { if (ctxUrl) window.open(ctxUrl, "_blank", "noopener"); ctx.style.display = "none"; };
+ctx.querySelector('[data-act="download"]').onclick = () => { if (ctxUrl) window.open(ctxUrl, "_blank", "noopener"); ctx.style.display = "none"; };
+ctx.querySelector('[data-act="refresh"]').onclick = () => location.reload();
+
+/* ---------- иконки рабочего стола ---------- */
+const iconsEl = $("#icons");
+const ICONS = [
+  { id: "notes", label: "Заметки", glyph: "📝", act: openNotes },
+  { id: "settings", label: "Настройки", glyph: "⚙️", act: openSettings },
+  ...Object.keys(FOLDERS).map(k => ({ id: "folder-" + k, label: k, folder: true, act: () => openFolder(k) })),
+  { id: "site", label: "Сайт", glyph: "🌐", act: () => location.href = "index.html" }
+];
+
+ICONS.forEach(it => {
+  const b = document.createElement("div");
+  b.className = "icon";
+  b.tabIndex = 0;
+  b.innerHTML = `<div class="glyph ${it.folder ? "folder" : ""}">${it.glyph}</div><span>${it.label}</span>`;
+  b.onclick = () => { document.querySelectorAll(".icon").forEach(x => x.classList.remove("selected")); b.classList.add("selected"); it.act(); };
+  b.ondblclick = it.act;
+  b.onkeydown = e => { if (e.key === "Enter") it.act(); };
+  iconsEl.appendChild(b);
+});
+
+/* двойной клик по фону — снять выделение */
+$(".desktop").addEventListener("click", e => { if (e.target === iconsEl || e.target.classList.contains("desktop")) document.querySelectorAll(".icon").forEach(x => x.classList.remove("selected")); });
+
+/* ---------- док ---------- */
+const DOCK = [
+  { label: "Заметки", glyph: "📝", act: openNotes },
+  { label: "Настройки", glyph: "⚙️", act: openSettings },
+  { label: "Файлы", glyph: "🗂", act: () => openFolder("GigaChat") },
+  { label: "Сайт", glyph: "🌐", act: () => location.href = "index.html" }
+];
+const dockEl = $("#dock");
+DOCK.forEach(d => {
+  const a = document.createElement("div");
+  a.className = "app"; a.title = d.label;
+  a.textContent = d.glyph;
+  a.onclick = d.act;
+  dockEl.appendChild(a);
+});
+
+/* ---------- apply stored prefs ---------- */
+const wallPref = store.get("wall", "");
+if (wallPref) document.getElementById("wall").style.backgroundImage = `url("${wallPref}")`;
+const accent = store.get("accent", "");
+if (accent) document.querySelectorAll(".glyph.folder").forEach(f => f.style.background = `linear-gradient(160deg,${accent},${shade(accent,-30)})`);
+
+/* ---------- меню-бар ---------- */
+document.querySelectorAll(".menubar .item").forEach(m => {
+  m.onclick = () => {
+    if (m.dataset.act === "settings") openSettings();
+    if (m.dataset.act === "notes") openNotes();
+    if (m.dataset.act === "about") makeWindow({ id:"about", title:"werz desktop", width:380, height:220,
+      content:`<div style="text-align:center;padding:14px 6px">
+        <div style="font-size:44px">⌘</div>
+        <h3 style="margin:6px 0 4px">werz desktop</h3>
+        <p style="color:rgba(255,255,255,.6);font-size:12.5px;margin:0">рабочий стол в браузере<br>заметки, настройки и программы</p></div>` });
+  };
+});
+</script>
+</body>
+</html>
