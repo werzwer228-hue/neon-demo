@@ -141,6 +141,22 @@ body{font-family:"Segoe UI Variable Display","Segoe UI",Roboto,sans-serif}
 .win .light.max{background:#28c840}
 .win .title{flex:1;text-align:center;font-size:12.5px;font-weight:600;opacity:.9;margin-right:44px}
 .win .body{flex:1;overflow:auto;padding:14px}
+/* ручки масштабирования за углы и края */
+.win .grip{position:absolute;z-index:5;touch-action:none}
+.win .grip.nw{left:-4px;top:-4px;width:14px;height:14px;cursor:nwse-resize}
+.win .grip.ne{right:-4px;top:-4px;width:14px;height:14px;cursor:nesw-resize}
+.win .grip.sw{left:-4px;bottom:-4px;width:14px;height:14px;cursor:nesw-resize}
+.win .grip.se{right:-4px;bottom:-4px;width:14px;height:14px;cursor:nwse-resize}
+.win .grip.n{left:14px;right:14px;top:-3px;height:7px;cursor:ns-resize}
+.win .grip.s{left:14px;right:14px;bottom:-3px;height:7px;cursor:ns-resize}
+.win .grip.w{left:-3px;top:14px;bottom:14px;width:7px;cursor:ew-resize}
+.win .grip.e{right:-3px;top:14px;bottom:14px;width:7px;cursor:ew-resize}
+.win .grip.corner::after{content:"";position:absolute;right:3px;bottom:3px;width:7px;height:7px;
+  border-right:2px solid rgba(255,255,255,.45);border-bottom:2px solid rgba(255,255,255,.45);
+  border-radius:0 0 3px 0;opacity:0;transition:opacity .15s}
+.win:hover .grip.se::after{opacity:1}
+.win.resizing{transition:none!important;user-select:none}
+.win.resizing .body{pointer-events:none}
 
 /* общие элементы */
 .set-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.09)}
@@ -376,7 +392,15 @@ function makeWindow({ id, title, width = 520, height = 380, content, onMount, ke
       </div>
       <div class="title">${title}</div>
     </div>
-    <div class="body"></div>`;
+    <div class="body"></div>
+    <span class="grip nw corner" data-r="nw"></span>
+    <span class="grip n" data-r="n"></span>
+    <span class="grip ne corner" data-r="ne"></span>
+    <span class="grip e" data-r="e"></span>
+    <span class="grip se corner" data-r="se"></span>
+    <span class="grip s" data-r="s"></span>
+    <span class="grip sw corner" data-r="sw"></span>
+    <span class="grip w" data-r="w"></span>`;
   w.querySelector(".body").innerHTML = content || "";
   document.body.appendChild(w);
   focusWin(w);
@@ -407,6 +431,76 @@ function makeWindow({ id, title, width = 520, height = 380, content, onMount, ke
     w.style.top = Math.max(32, Math.min(window.innerHeight - 40, e.clientY - drag.y)) + "px";
   });
   window.addEventListener("mouseup", () => { drag = null; bar.style.cursor = "grab"; });
+
+  /* двойной клик по правому нижнему углу — вернуть исходный размер */
+  const seGrip = w.querySelector('.grip[data-r="se"]');
+  if (seGrip) seGrip.addEventListener("dblclick", e => {
+    e.stopPropagation();
+    w.style.width = width + "px";
+    w.style.height = height + "px";
+    w.style.left = Math.max(12, (window.innerWidth - width) / 2) + "px";
+    w.style.top = Math.max(40, (window.innerHeight - height) / 2) + "px";
+    w.dataset.max = "0";
+    w.dispatchEvent(new Event("winresize"));
+  });
+
+  /* ---------- масштабирование за углы и края ---------- */
+  const MIN_W = 260, MIN_H = 160;
+  w.querySelectorAll(".grip").forEach(g => {
+    g.addEventListener("pointerdown", e => {
+      e.preventDefault(); e.stopPropagation();
+      if (w.dataset.max === "1") {           // если развёрнуто — снимаем максимум
+        Object.assign(w.style, w._prev || {});
+        w.dataset.max = "0";
+      }
+      const dir = g.dataset.r;
+      const start = {
+        x: e.clientX, y: e.clientY,
+        left: w.offsetLeft, top: w.offsetTop,
+        w: w.offsetWidth, h: w.offsetHeight
+      };
+      w.classList.add("resizing");
+      g.setPointerCapture(e.pointerId);
+      focusWin(w);
+
+      const move = ev => {
+        const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
+        let nw = start.w, nh = start.h, nl = start.left, nt = start.top;
+
+        if (dir.includes("e")) nw = Math.max(MIN_W, start.w + dx);
+        if (dir.includes("s")) nh = Math.max(MIN_H, start.h + dy);
+        if (dir.includes("w")) {
+          nw = Math.max(MIN_W, start.w - dx);
+          nl = start.left + (start.w - nw);
+          if (nl < -nw + 80) { const fix = (-nw + 80) - nl; nl += fix; nw += fix; }
+        }
+        if (dir.includes("n")) {
+          nh = Math.max(MIN_H, start.h - dy);
+          nt = start.top + (start.h - nh);
+          if (nt < 30) { const fix = 30 - nt; nt += fix; nh += fix; }
+        }
+        nw = Math.min(nw, window.innerWidth * 1.4);
+        nh = Math.min(nh, window.innerHeight * 1.4);
+
+        w.style.width = nw + "px";
+        w.style.height = nh + "px";
+        w.style.left = nl + "px";
+        w.style.top = nt + "px";
+        w.dispatchEvent(new Event("winresize"));
+      };
+      const up = () => {
+        w.classList.remove("resizing");
+        g.removeEventListener("pointermove", move);
+        g.removeEventListener("pointerup", up);
+        g.removeEventListener("pointercancel", up);
+        try { w.releasePointerCapture(e.pointerId); } catch(err){}
+        w.dispatchEvent(new Event("winresize"));
+      };
+      g.addEventListener("pointermove", move);
+      g.addEventListener("pointerup", up);
+      g.addEventListener("pointercancel", up);
+    });
+  });
 
   if (onMount) onMount(w);
   return w;
@@ -481,6 +575,14 @@ function openSettings(){
         </div>
       </div>
       <div class="set-row">
+        <div><b>Масштаб окон</b><small>Тяни за любой угол или край окна</small></div>
+        <div class="seg" id="fitAll">
+          <button data-fit="1">по размеру</button>
+          <button data-fit="2">шире ×1.2</button>
+          <button data-fit="3">выше ×1.2</button>
+        </div>
+      </div>
+      <div class="set-row">
         <div><b>Показывать документы</b><small>Открытые окна в доке</small></div>
         <div class="seg">
           <button data-dr="1">да</button>
@@ -506,6 +608,21 @@ function openSettings(){
         $("#wall").style.backgroundImage = `url("${b.dataset.wall}")`;
         store.set("wall", b.dataset.wall);
         toast("Обои обновлены");
+      });
+      w.querySelectorAll("[data-fit]").forEach(b => b.onclick = () => {
+        const k = +b.dataset.fit;
+        $$(".win").filter(x => x.id !== "win-settings").forEach(x => {
+          if (k === 1) {                       // по содержимому
+            x.style.width = ""; x.style.height = "";
+            x.style.width = Math.max(260, x.scrollWidth + 2) + "px";
+            x.style.height = Math.max(160, x.querySelector(".body").scrollHeight + 38) + "px";
+          }
+          if (k === 2) x.style.width = Math.min(window.innerWidth - 24, x.offsetWidth * 1.2) + "px";
+          if (k === 3) x.style.height = Math.min(window.innerHeight - 100, x.offsetHeight * 1.2) + "px";
+          x.dataset.max = "0";
+          x.dispatchEvent(new Event("winresize"));
+        });
+        toast("Окна подогнаны");
       });
       w.querySelectorAll("[data-dr]").forEach(b => b.onclick = () => {
         store.set("dockRuns", b.dataset.dr === "1");
@@ -873,6 +990,7 @@ function openPaint(){
         if (img) try { ctx2.putImageData(img, 0, 0); } catch(e){}
       };
       setTimeout(fit, 60);
+      w.addEventListener("winresize", () => { fit(); });
       let draw = false;
       const pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
       const pen = () => (ctx2.lineWidth = w.querySelector("#pSize").value, ctx2.lineCap = "round", ctx2.strokeStyle = w.querySelector("#pColor").value);
@@ -1089,7 +1207,11 @@ document.addEventListener("contextmenu", e => {
     const tag = (e.target.tagName || "").toLowerCase();
     if (tag === "input" || tag === "textarea") return;
     if (e.key === "/" || (e.key === " " && e.metaKey)){ e.preventDefault(); openSearch(); }
-    if (e.key === "Escape") $$(".win").forEach(w => { if (w.dataset.front === "1") w.remove(); });
+    if (e.key === "Escape") {
+      const top = $$(".win").filter(w => w.style.display !== "none")
+        .sort((a, b) => (+b.style.zIndex || 0) - (+a.style.zIndex || 0))[0];
+      if (top) { top.remove(); markRunning(top.id.replace("win-", ""), false); }
+    }
   });
 
   // первый запуск — подсказка
