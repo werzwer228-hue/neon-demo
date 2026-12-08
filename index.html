@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>программы</title>
+<title>werz_gerz</title>
 <meta name="description" content="Витрина моих программ: сборки, виджеты, ядро, игры. Прямые ссылки на скачивание, контакты и синтезатор прямо в странице.">
 <meta name="color-scheme" content="light">
+<link rel="icon" type="image/svg+xml" href="assets/favicon-werz-gerz.svg">
 <meta name="theme-color" content="#ffd9ea">
 <style>
   :root{
@@ -505,6 +506,19 @@
     .eq.on i{animation:none;height:10px}
     .wall{transition:none}
   }
+  @import url("https://fonts.googleapis.com/css2?family=Unbounded:wght@400;600;700;900&family=JetBrains+Mono:wght@400;700&display=swap");
+
+  :root{
+    --werz-font:"Unbounded","Segoe UI Variable Display","Segoe UI",sans-serif;
+  }
+
+  .brand .logo{width:30px;height:auto;display:block;filter:drop-shadow(0 2px 6px rgba(198,47,124,.35))}
+  .brand .brand-name{font-family:var(--werz-font);font-weight:700;letter-spacing:-.02em;font-size:13.5px}
+  .hero-logo{display:flex;justify-content:center;margin:2px 0 16px}
+  .hero-logo img{width:min(340px,74vw);height:auto;filter:drop-shadow(0 12px 28px rgba(198,47,124,.35)) drop-shadow(0 0 34px rgba(123,92,255,.22))}
+  h1{font-family:var(--werz-font)!important;font-weight:900;letter-spacing:-.03em;text-transform:lowercase}
+  h2{font-family:var(--werz-font)!important;font-weight:700}
+  .foot-logo{width:min(160px,44vw);height:auto;margin-bottom:8px;opacity:.55}
 </style>
 </head>
 <body>
@@ -513,7 +527,7 @@
 
 <div class="top">
   <header class="bar glass">
-    <div class="brand"><span class="dot" aria-hidden="true"></span>программы</div>
+    <div class="brand"><img class="logo" src="assets/logo-werz-gerz.svg" alt="" aria-hidden="true"><span class="brand-name">werz_gerz</span></div>
     <div class="bar-right">
       <span class="clock" id="clock">--:--</span>
       
@@ -524,7 +538,7 @@
 <main>
   <section class="card hero glass" id="top">
     <span class="eyebrow"><i aria-hidden="true"></i>сборки · виджеты · ядро · игры</span>
-    <h1>программы</h1>
+    <div class="hero-logo"><img src="assets/logo-werz-gerz.svg" alt="werz_gerz"></div><h1>werz_gerz</h1>
     <p class="lede">Всё, что я сделал, лежит здесь. Прямые ссылки, без регистраций.</p>
     <div class="cta">
       <a class="pill solid" href="#programs">
@@ -595,7 +609,7 @@
 
   
 
-  <footer>Страница статическая, без аккаунтов и сбора данных.</footer>
+  <footer><img class="foot-logo" src="assets/logo-werz-gerz-mono.svg" alt="" aria-hidden="true"><br>werz_gerz · страница статическая, без аккаунтов и сбора данных.</footer>
 </main>
 
 <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
@@ -613,7 +627,7 @@
   <nav class="dock glass" aria-label="Разделы">
     <button class="dock-btn" type="button" data-go="programs" aria-label="Программы">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>
-      <span>программы</span>
+      <span>werz_gerz</span>
     </button>
     <button class="dock-btn" type="button" data-go="contacts" aria-label="Контакты">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9 8.9 8.9 0 0 0 1.4 4.8L3 21l4.4-1.3A9 9 0 1 0 12 3Zm-3.4 9.6a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm3.4 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm3.4 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Z"/></svg>

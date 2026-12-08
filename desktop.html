@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>werz desktop</title>
+<link rel="icon" type="image/svg+xml" href="assets/favicon-werz-gerz.svg">
+<title>werz_gerz desktop</title>
 <style>
 :root{
   --glass:rgba(255,255,255,.14);
@@ -12,20 +13,19 @@
   --ink:#ffffff;
   --shadow:0 18px 48px rgba(0,0,0,.38);
   --r:18px;
+  --accent:#e05a9c;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0}
 body{
   font:14px/1.45 -apple-system,"SF Pro Text","Segoe UI",Roboto,sans-serif;
-  color:var(--ink);overflow:hidden;
-  background:#1a0e22;
-  user-select:none;
+  color:var(--ink);overflow:hidden;background:#1a0e22;user-select:none;
 }
 #wall{
   position:fixed;inset:0;z-index:-2;
   background-image:url("assets/wall-desktop.jpg");
   background-size:cover;background-position:center;
-  transition:filter .35s ease;
+  transition:filter .35s ease,background-image .4s ease;
 }
 #wall::after{
   content:"";position:absolute;inset:0;
@@ -34,64 +34,86 @@ body{
 body[data-theme="dark"] #wall{filter:saturate(.7) brightness(.55)}
 body[data-theme="light"] #wall{filter:saturate(1.1) brightness(1.15)}
 
-/* ---------- верхняя панель (menu bar) ---------- */
+/* ---------- верхняя панель ---------- */
 .menubar{
   position:fixed;top:0;left:0;right:0;height:30px;z-index:100;
-  display:flex;align-items:center;gap:18px;padding:0 14px;
+  display:flex;align-items:center;gap:16px;padding:0 14px;
   background:rgba(20,10,28,.42);
   backdrop-filter:blur(26px) saturate(180%);
   -webkit-backdrop-filter:blur(26px) saturate(180%);
   border-bottom:1px solid rgba(255,255,255,.14);
   font-size:12.5px;font-weight:500;
 }
-.menubar .apple{font-weight:700;font-size:15px;opacity:.95}
-.menubar .item{padding:2px 8px;border-radius:6px;cursor:pointer;opacity:.92}
+.menubar .apple{display:flex;align-items:center;cursor:pointer;padding:0 2px}
+.menubar .apple img{height:17px;width:auto;display:block;filter:drop-shadow(0 1px 3px rgba(0,0,0,.45))}
+.menubar .brandname{font-weight:700;letter-spacing:-.02em}@import url("https://fonts.googleapis.com/css2?family=Unbounded:wght@400;600;700;900&display=swap");
+:root{--werz-font:"Unbounded","Segoe UI Variable Display","Segoe UI",sans-serif}
+body{font-family:"Segoe UI Variable Display","Segoe UI",Roboto,sans-serif}
+.win .title,.bigclock,.calc .out,h3{font-family:var(--werz-font);letter-spacing:-.02em}
+.logo-xl{display:block;width:min(100%,420px);margin:0 auto 6px;filter:drop-shadow(0 10px 26px rgba(0,0,0,.45)) drop-shadow(0 0 30px rgba(224,90,156,.35))}
+.art-pre{font:11px/11px "JetBrains Mono","Cascadia Mono",Consolas,monospace;color:#ff8ac4;text-shadow:0 0 12px rgba(255,110,180,.5);margin:0;overflow:auto;background:rgba(0,0,0,.35);border-radius:10px;padding:12px;user-select:text;white-space:pre}
+.spec{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:12.5px;margin:12px 0}
+.spec b{color:rgba(255,255,255,.55);font-weight:500}
+.spec span{text-align:right;font-variant-numeric:tabular-nums}
+.menubar .item{padding:2px 8px;border-radius:6px;cursor:pointer;opacity:.92;display:flex;align-items:center;gap:6px}
 .menubar .item:hover{background:rgba(255,255,255,.16)}
-.menubar .right{margin-left:auto;display:flex;align-items:center;gap:14px}
-.menubar .clock{font-variant-numeric:tabular-nums}
+.menubar .item svg{width:15px;height:15px;fill:#fff;opacity:.85}
+.menubar .right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.menubar .clock{font-variant-numeric:tabular-nums;font-weight:600}
 
-/* ---------- иконки на рабочем столе ---------- */
-.desktop{position:absolute;inset:30px 0 70px 0;padding:18px}
-.icons{display:flex;flex-direction:column;flex-wrap:wrap;gap:6px;height:100%;align-content:flex-start}
+/* ---------- рабочий стол ---------- */
+.desktop{position:absolute;inset:30px 0 78px 0;padding:14px;overflow:auto}
+.icons{display:grid;grid-auto-flow:column;grid-template-rows:repeat(auto-fill,104px);gap:4px;justify-content:start;align-content:flex-start}
 .icon{
-  width:94px;padding:8px 4px 6px;border-radius:12px;text-align:center;cursor:pointer;
-  display:flex;flex-direction:column;align-items:center;gap:6px;
-  transition:background .15s,transform .12s;border:1px solid transparent;
+  width:98px;padding:7px 4px 5px;border-radius:12px;text-align:center;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;gap:5px;
+  transition:background .15s,transform .12s;border:1px solid transparent;position:relative;
 }
-.icon:hover{background:rgba(255,255,255,.14)}
-.icon.selected{background:rgba(255,255,255,.24);border-color:rgba(255,255,255,.4)}
-.icon img,.icon .glyph{
-  width:52px;height:52px;border-radius:14px;object-fit:cover;display:grid;place-items:center;
-  font-size:26px;background:linear-gradient(150deg,rgba(255,255,255,.22),rgba(255,255,255,.08));
-  box-shadow:0 8px 20px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35);
+.icon:hover{background:rgba(255,255,255,.13)}
+.icon.selected{background:rgba(255,255,255,.24);border-color:rgba(255,255,255,.42)}
+.icon.dragging{opacity:.45}
+.icon .art{
+  width:56px;height:56px;border-radius:15px;display:grid;place-items:center;
+  background:linear-gradient(150deg,rgba(255,255,255,.20),rgba(255,255,255,.05));
+  box-shadow:0 10px 24px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.32);
+  transition:transform .16s cubic-bezier(.22,1,.36,1),box-shadow .16s;
 }
-.icon .glyph.folder{background:linear-gradient(160deg,#7fb3ff,#5a8de0);font-size:24px}
+.icon:hover .art{transform:translateY(-2px) scale(1.05);box-shadow:0 14px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.4)}
+.icon .art svg{width:36px;height:36px;fill:#fff;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))}
+.icon.folder .art{background:none;box-shadow:none}
+.icon.folder .art svg{width:56px;height:56px;filter:drop-shadow(0 8px 16px rgba(0,0,0,.45))}
 .icon span{
-  font-size:11.5px;line-height:1.25;font-weight:600;color:#fff;
-  text-shadow:0 1px 3px rgba(0,0,0,.65),0 0 12px rgba(0,0,0,.4);
-  max-width:88px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical
+  font-size:11.5px;line-height:1.2;font-weight:600;color:#fff;
+  text-shadow:0 1px 3px rgba(0,0,0,.7),0 0 12px rgba(0,0,0,.45);
+  max-width:92px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word
+}
+.icon .badge{
+  position:absolute;top:4px;right:10px;min-width:17px;height:17px;border-radius:9px;
+  background:#ff3b5c;font-size:10.5px;font-weight:700;display:grid;place-items:center;
+  padding:0 4px;box-shadow:0 2px 8px rgba(0,0,0,.4)
 }
 
 /* ---------- док ---------- */
 .dock{
-  position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:100;
-  display:flex;align-items:flex-end;gap:10px;padding:9px 14px;
-  background:rgba(255,255,255,.16);
-  backdrop-filter:blur(30px) saturate(180%);
-  -webkit-backdrop-filter:blur(30px) saturate(180%);
-  border:1px solid rgba(255,255,255,.28);
+  position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:100;
+  display:flex;align-items:flex-end;gap:9px;padding:8px 13px;
+  background:rgba(255,255,255,.15);
+  backdrop-filter:blur(32px) saturate(180%);
+  -webkit-backdrop-filter:blur(32px) saturate(180%);
+  border:1px solid rgba(255,255,255,.3);
   border-radius:22px;box-shadow:var(--shadow);
 }
 .dock .app{
-  width:52px;height:52px;border-radius:14px;cursor:pointer;position:relative;
-  display:grid;place-items:center;font-size:25px;overflow:hidden;
-  background:linear-gradient(150deg,rgba(255,255,255,.2),rgba(255,255,255,.06));
-  transition:transform .16s cubic-bezier(.22,1,.36,1);
+  width:50px;height:50px;border-radius:14px;cursor:pointer;position:relative;
+  display:grid;place-items:center;overflow:hidden;
+  background:linear-gradient(150deg,rgba(255,255,255,.22),rgba(255,255,255,.07));
+  box-shadow:0 6px 16px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.3);
+  transition:transform .18s cubic-bezier(.22,1,.36,1);
 }
-.dock .app:hover{transform:translateY(-8px) scale(1.12)}
-.dock .app img{width:100%;height:100%;object-fit:cover}
+.dock .app:hover{transform:translateY(-9px) scale(1.16)}
+.dock .app svg{width:28px;height:28px;fill:#fff;filter:drop-shadow(0 2px 4px rgba(0,0,0,.3))}
 .dock .app::after{
-  content:"";position:absolute;bottom:-5px;width:4px;height:4px;border-radius:50%;
+  content:"";position:absolute;bottom:3px;width:4px;height:4px;border-radius:50%;
   background:#fff;opacity:0;transition:.2s
 }
 .dock .app.running::after{opacity:1}
@@ -99,10 +121,10 @@ body[data-theme="light"] #wall{filter:saturate(1.1) brightness(1.15)}
 /* ---------- окна ---------- */
 .win{
   position:absolute;z-index:50;min-width:320px;min-height:220px;
-  background:rgba(28,18,36,.72);
-  backdrop-filter:blur(34px) saturate(180%);
-  -webkit-backdrop-filter:blur(34px) saturate(180%);
-  border:1px solid rgba(255,255,255,.22);
+  background:rgba(28,18,36,.74);
+  backdrop-filter:blur(36px) saturate(180%);
+  -webkit-backdrop-filter:blur(36px) saturate(180%);
+  border:1px solid rgba(255,255,255,.24);
   border-radius:14px;box-shadow:0 26px 60px rgba(0,0,0,.5);
   display:flex;flex-direction:column;overflow:hidden;
   animation:open .22s cubic-bezier(.22,1,.36,1);
@@ -113,61 +135,115 @@ body[data-theme="light"] #wall{filter:saturate(1.1) brightness(1.15)}
   background:rgba(255,255,255,.07);border-bottom:1px solid rgba(255,255,255,.12);cursor:grab;
 }
 .win .lights{display:flex;gap:7px}
-.win .light{width:12px;height:12px;border-radius:50%}
+.win .light{width:12px;height:12px;border-radius:50%;cursor:pointer}
 .win .light.close{background:#ff5f57}
 .win .light.min{background:#febc2e}
 .win .light.max{background:#28c840}
-.win .light{cursor:pointer}
 .win .title{flex:1;text-align:center;font-size:12.5px;font-weight:600;opacity:.9;margin-right:44px}
 .win .body{flex:1;overflow:auto;padding:14px}
 
-/* настройки */
+/* общие элементы */
 .set-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.09)}
 .set-row:last-child{border-bottom:none}
 .set-row b{font-weight:600;font-size:13px}
 .set-row small{display:block;color:rgba(255,255,255,.55);font-size:11.5px}
 .seg{display:flex;gap:4px;background:rgba(0,0,0,.28);padding:3px;border-radius:9px}
-.seg button{appearance:none;border:none;background:transparent;color:#fff;padding:5px 12px;border-radius:7px;cursor:pointer;font-size:12px}
+.seg button{appearance:none;border:none;background:transparent;color:#fff;padding:5px 11px;border-radius:7px;cursor:pointer;font-size:12px}
 .seg button.on{background:rgba(255,255,255,.26)}
-.sws{display:flex;gap:8px}
-.sws i{width:26px;height:26px;border-radius:50%;cursor:pointer;border:2px solid transparent}
-.sws i.on{border-color:#fff}
+.sws{display:flex;gap:7px;flex-wrap:wrap}
+.sws i{width:24px;height:24px;border-radius:50%;cursor:pointer;border:2px solid transparent;display:block}
+.sws i.on{border-color:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.3)}
+.btn{appearance:none;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.12);color:#fff;
+  padding:6px 13px;border-radius:9px;cursor:pointer;font-size:12.5px}
+.btn:hover{background:rgba(255,255,255,.22)}
 
 /* заметки */
+.app-toolbar{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
 textarea{
-  width:100%;height:100%;min-height:260px;resize:none;border:none;outline:none;
+  width:100%;height:100%;min-height:240px;resize:none;border:none;outline:none;
   background:transparent;color:#fff;font:14px/1.6 "Segoe UI",sans-serif;
 }
 .notes-foot{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:rgba(255,255,255,.55)}
 
 /* файловый менеджер */
-.fm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
-.fm-item{padding:10px;border-radius:12px;cursor:pointer;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
-.fm-item:hover{background:rgba(255,255,255,.14)}
-.fm-item b{display:block;font-size:12.5px;margin-bottom:2px}
+.fm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px}
+.fm-item{padding:12px 10px;border-radius:12px;cursor:pointer;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);text-align:center}
+.fm-item:hover{background:rgba(255,255,255,.15)}
+.fm-item b{display:block;font-size:12.5px;margin:6px 0 2px}
 .fm-item small{color:rgba(255,255,255,.55);font-size:11px}
-.fm-item .ico{font-size:22px;margin-bottom:4px}
-.crumb{font-size:12px;color:rgba(255,255,255,.65);margin-bottom:10px}
+.fm-item .ico{width:38px;height:38px;margin:0 auto;display:grid;place-items:center}
+.fm-item .ico svg{width:38px;height:38px;fill:#fff;opacity:.9}
+.crumb{font-size:12px;color:rgba(255,255,255,.65);margin-bottom:10px;display:flex;gap:6px;align-items:center}
+
+/* поиск */
+.spot{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18)}
+.spot svg{width:20px;height:20px;fill:#fff;opacity:.7}
+.spot input{flex:1;background:none;border:none;outline:none;color:#fff;font-size:15px}
+.sres{margin-top:10px;display:flex;flex-direction:column;gap:4px}
+.sres div{padding:8px 10px;border-radius:9px;cursor:pointer;font-size:13px;display:flex;align-items:center;gap:9px}
+.sres div:hover{background:rgba(255,255,255,.16)}
+.sres svg{width:17px;height:17px;fill:#fff;opacity:.8}
+
+/* калькулятор */
+.calc{display:flex;flex-direction:column;gap:8px;height:100%}
+.calc .out{background:rgba(0,0,0,.28);border-radius:11px;padding:12px;text-align:right;font-size:26px;font-weight:600;overflow:hidden;font-variant-numeric:tabular-nums}
+.calc .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;flex:1}
+.calc .keys button{border:none;border-radius:11px;background:rgba(255,255,255,.12);color:#fff;font-size:17px;cursor:pointer;min-height:42px}
+.calc .keys button:hover{background:rgba(255,255,255,.24)}
+.calc .keys button.op{background:rgba(224,90,156,.4)}
+.calc .keys button.eq{background:rgba(90,208,160,.5)}
+
+/* часы/календарь */
+.bigclock{font-size:52px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;letter-spacing:1px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;font-size:12.5px;text-align:center}
+.cal .hd{opacity:.55;font-weight:600}
+.cal .d{padding:7px 0;border-radius:8px;background:rgba(255,255,255,.05)}
+.cal .d.today{background:var(--accent);font-weight:700}
+.cal .d.pad{background:none}
+
+/* монитор */
+.mon{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.card{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:12px}
+.card b{font-size:12px;opacity:.65;font-weight:500;text-transform:uppercase;letter-spacing:.05em}
+.card .v{font-size:19px;font-weight:700;margin-top:4px}
+.bar{height:6px;border-radius:4px;background:rgba(255,255,255,.12);margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#e05a9c,#7b5cff);transition:width .4s}
+
+/* корзина */
+.empty{text-align:center;padding:34px 10px;color:rgba(255,255,255,.55);font-size:13px}
+.empty svg{width:64px;height:64px;fill:rgba(255,255,255,.24);display:block;margin:0 auto 12px}
 
 /* контекст-меню */
-.ctx{position:fixed;z-index:200;background:rgba(34,22,44,.94);backdrop-filter:blur(20px);
-  border:1px solid rgba(255,255,255,.2);border-radius:11px;padding:5px;min-width:170px;
+.ctx{position:fixed;z-index:200;background:rgba(34,22,44,.95);backdrop-filter:blur(20px);
+  border:1px solid rgba(255,255,255,.2);border-radius:11px;padding:5px;min-width:180px;
   box-shadow:0 18px 40px rgba(0,0,0,.5);display:none}
 .ctx button{display:block;width:100%;text-align:left;background:none;border:none;color:#fff;
   padding:7px 11px;border-radius:7px;font-size:12.5px;cursor:pointer}
 .ctx button:hover{background:rgba(255,255,255,.16)}
 .ctx hr{border:none;border-top:1px solid rgba(255,255,255,.14);margin:4px 6px}
 
+/* тост */
+#toast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,20px);z-index:300;
+  background:rgba(34,22,44,.95);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.22);
+  border-radius:12px;padding:10px 18px;font-size:13px;box-shadow:0 16px 40px rgba(0,0,0,.5);
+  opacity:0;pointer-events:none;transition:.25s cubic-bezier(.22,1,.36,1)}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
 /* мобильная адаптация */
-@media (max-width:640px){
-  .desktop{inset:30px 0 78px 0;padding:10px}
-  .icons{flex-direction:row;align-content:flex-start;height:auto;flex-wrap:wrap}
-  .icon{width:76px}
-  .icon img,.icon .glyph{width:44px;height:44px;font-size:22px}
-  .icon span{font-size:10.5px;max-width:70px}
+@media (max-width:720px){
+  .desktop{inset:30px 0 80px 0;padding:10px}
+  .icons{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,minmax(78px,1fr))}
+  .icon{width:auto}
+  .icon .art svg{width:32px;height:32px}
+  .icon.folder .art svg{width:48px;height:48px}
+  .icon .art,.icon.folder .art{width:48px;height:48px}
+  .icon span{font-size:10.5px;max-width:74px}
   .dock{gap:6px;padding:7px 9px;bottom:10px}
-  .dock .app{width:44px;height:44px;font-size:21px}
-  .win{left:4vw !important;width:92vw !important;top:44px !important}
+  .dock .app{width:42px;height:42px}
+  .dock .app svg{width:24px;height:24px}
+  .win{left:3vw !important;width:94vw !important;top:44px !important;height:auto !important;max-height:74vh}
+  .menubar{gap:10px;padding:0 10px}
+  .menubar .item.opt{display:none}
 }
 </style>
 </head>
@@ -176,11 +252,12 @@ textarea{
 <div id="wall" aria-hidden="true"></div>
 
 <div class="menubar">
-  <span class="apple">⌘</span>
-  <span class="item" data-act="about">werz desktop</span>
-  <span class="item" data-act="settings">Настройки</span>
-  <span class="item" data-act="notes">Заметки</span>
+  <span class="apple" id="appleBtn" title="О системе werz_gerz"><img src="assets/logo-werz-gerz.svg" alt="werz_gerz"></span><span class="item opt" data-act="about">werz_gerz</span>
+  <span class="item" data-act="search">⌕ Поиск</span>
+  <span class="item opt" data-act="notes">Заметки</span>
+  <span class="item opt" data-act="settings">Настройки</span>
   <div class="right">
+    <span class="item" data-act="monitor" title="Монитор">◉</span>
     <span class="item" id="themeToggle" title="Тема">◐</span>
     <span class="clock" id="clock">--:--</span>
   </div>
@@ -193,55 +270,103 @@ textarea{
 <div class="dock" id="dock"></div>
 
 <div class="ctx" id="ctx">
-  <button data-act="open">Открыть</button>
-  <button data-act="download">Скачать</button>
+  <button data-c="open">Открыть</button>
+  <button data-c="download">Скачать</button>
+  <button data-c="rename">Переименовать</button>
   <hr>
-  <button data-act="refresh">Обновить рабочий стол</button>
+  <button data-c="del">Убрать с рабочего стола</button>
+  <button data-c="reset">Вернуть все иконки</button>
 </div>
 
+<div id="toast"></div>
+
+<script src="assets/logo-data.js"></script>
 <script>
 const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
 const store = {
   get(k, d){ try { const v = localStorage.getItem("werz." + k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } },
   set(k, v){ try { localStorage.setItem("werz." + k, JSON.stringify(v)); } catch(e){} }
 };
 
+/* ---------- иконки (SVG из assets/desktop) ---------- */
+const RAW = {};
+const ICON_FILES = ["folder-blue","folder-pink","folder-green","folder-orange","folder-violet","folder-cyan","folder-red","folder-yellow",
+  "terminal","settings","notes","browser","trash","robot","android","cloud","window","gamepad","calculator","calendar","search",
+  "info","music","paint","monitor","chip","wifi","file","image","code","lock","power","star","close","folder-grey"];
+
+async function loadIcons(){
+  await Promise.all(ICON_FILES.map(async n => {
+    try {
+      const r = await fetch("assets/desktop/" + n + ".svg");
+      if (r.ok) RAW[n] = await r.text();
+    } catch(e){}
+  }));
+}
+function svg(name, color){
+  const raw = RAW[name] || RAW["file"] || "";
+  const m = raw.match(/<svg[^>]*>([\s\S]*)<\/svg>/i);
+  let inner = m ? m[1] : "";
+  inner = inner.replace(/style="[^"]*"/gi, "").replace(/fill:#[0-9a-fA-F]{3,6}/gi, "");
+  if (color) inner = inner.replace(/fill="[^"]*"/gi, `fill="${color}"`);
+  return `<svg viewBox="0 0 24 24" ${color ? `fill="${color}"` : 'fill="#fff"'} aria-hidden="true">${inner}</svg>`;
+}
+function folderSvg(name){
+  const raw = RAW[name];
+  if (!raw) return svg("folder-grey");
+  const inner = (raw.match(/<svg[^>]*>([\s\S]*)<\/svg>/i) || [,""])[1]
+    .replace(/<svg[^>]*>|<\/svg>/g, "");
+  const cleaned = inner.replace(/fill="#e4e4e4"/g, 'fill="#ffffff" opacity="0.9"');
+  return `<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">${cleaned}</svg>`;
+}
+
 /* ---------- часы ---------- */
 function tick(){
   const d = new Date();
-  $("#clock").textContent = d.toLocaleDateString("ru-RU", { weekday:"short", day:"numeric", month:"short" }) +
+  const el = $("#clock");
+  if (el) el.textContent = d.toLocaleDateString("ru-RU", { weekday:"short", day:"numeric", month:"short" }) +
     "  " + d.toLocaleTimeString("ru-RU", { hour:"2-digit", minute:"2-digit" });
 }
 tick(); setInterval(tick, 15000);
 
+/* ---------- тост ---------- */
+let toastT;
+function toast(msg){
+  const t = $("#toast");
+  t.textContent = msg; t.classList.add("on");
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2200);
+}
+
 /* ---------- темы ---------- */
-const THEMES = { auto:"", dark:"dark", light:"light" };
 function applyTheme(t){
   document.body.dataset.theme = t;
   store.set("theme", t);
+  $$("[data-t]").forEach(b => b.classList.toggle("on", b.dataset.t === t));
 }
-applyTheme(store.get("theme", "auto"));
-$("#themeToggle").onclick = () => {
-  const order = ["auto","dark","light"];
-  const cur = document.body.dataset.theme;
-  applyTheme(order[(order.indexOf(cur) + 1) % order.length]);
-};
+function applyAccent(c){
+  document.documentElement.style.setProperty("--accent", c);
+  store.set("accent", c);
+  $$("[data-accent]").forEach(i => i.classList.toggle("on", i.dataset.accent === c));
+}
 
 /* ---------- окна ---------- */
 const Z = { base: 50 };
 function focusWin(w){ w.style.zIndex = ++Z.base; }
 
-function makeWindow({ id, title, width = 520, height = 360, content, onMount }){
+function makeWindow({ id, title, width = 520, height = 380, content, onMount, keep }){
   const existing = document.getElementById("win-" + id);
-  if (existing){ focusWin(existing); existing.animate([{opacity:.6},{opacity:1}],{duration:150}); return existing; }
-
+  if (existing){
+    if (existing.style.display === "none"){ existing.style.display = "flex"; markRunning(id, true); }
+    focusWin(existing);
+    existing.animate([{opacity:.65},{opacity:1}], {duration:150});
+    return existing;
+  }
   const w = document.createElement("div");
   w.className = "win"; w.id = "win-" + id;
   w.style.width = width + "px"; w.style.height = height + "px";
   const left = Math.max(12, (window.innerWidth - width)/2 + (Math.random()*60-30));
   const top = Math.max(44, (window.innerHeight - height)/2 + (Math.random()*40-20));
   w.style.left = left + "px"; w.style.top = top + "px";
-
   w.innerHTML = `
     <div class="titlebar">
       <div class="lights">
@@ -255,17 +380,16 @@ function makeWindow({ id, title, width = 520, height = 360, content, onMount }){
   w.querySelector(".body").innerHTML = content || "";
   document.body.appendChild(w);
   focusWin(w);
+  markRunning(id, true);
   w.addEventListener("mousedown", () => focusWin(w));
 
-  w.querySelector('[data-w="close"]').onclick = () => w.remove();
-  w.querySelector('[data-w="min"]').onclick = () => { w.style.display = "none"; markDock(false); };
+  w.querySelector('[data-w="close"]').onclick = () => { w.remove(); markRunning(id, false); };
+  w.querySelector('[data-w="min"]').onclick = () => { w.style.display = "none"; markRunning(id, true); };
   w.querySelector('[data-w="max"]').onclick = () => {
-    if (w.dataset.max === "1"){
-      Object.assign(w.style, w._prev);
-      w.dataset.max = "0";
-    } else {
+    if (w.dataset.max === "1"){ Object.assign(w.style, w._prev); w.dataset.max = "0"; }
+    else {
       w._prev = { left: w.style.left, top: w.style.top, width: w.style.width, height: w.style.height };
-      Object.assign(w.style, { left:"12px", top:"40px", width:(window.innerWidth-24)+"px", height:(window.innerHeight-120)+"px" });
+      Object.assign(w.style, { left:"12px", top:"38px", width:(window.innerWidth-24)+"px", height:(window.innerHeight-118)+"px" });
       w.dataset.max = "1";
     }
   };
@@ -287,12 +411,48 @@ function makeWindow({ id, title, width = 520, height = 360, content, onMount }){
   if (onMount) onMount(w);
   return w;
 }
+function markRunning(id, on){
+  const app = document.querySelector(`.dock .app[data-id="${id}"]`);
+  if (app) app.classList.toggle("running", on);
+}
 
-/* ---------- приложения ---------- */
+function openNotes(){
+  makeWindow({
+    id: "notes", title: "Заметки", width: 540, height: 430,
+    content: `
+      <div class="app-toolbar">
+        <button class="btn" data-n="new">Новая</button>
+        <button class="btn" data-n="copy">Копировать</button>
+        <button class="btn" data-n="clear">Очистить</button>
+      </div>
+      <textarea id="noteArea" placeholder="Пиши сюда. Сохраняется само."></textarea>
+      <div class="notes-foot"><span id="noteSave">сохранено</span><span id="noteCount">0 символов</span></div>`,
+    onMount(w){
+      const a = w.querySelector("#noteArea");
+      a.value = store.get("note", "");
+      const count = w.querySelector("#noteCount");
+      const state = w.querySelector("#noteSave");
+      const upd = () => { count.textContent = a.value.length + " символов"; };
+      upd();
+      let t;
+      a.addEventListener("input", () => {
+        upd(); state.textContent = "пишу…";
+        clearTimeout(t);
+        t = setTimeout(() => { store.set("note", a.value); state.textContent = "сохранено"; }, 400);
+      });
+      w.querySelector('[data-n="new"]').onclick = () => { store.set("note", ""); a.value = ""; upd(); toast("Новая заметка"); };
+      w.querySelector('[data-n="copy"]').onclick = async () => {
+        try { await navigator.clipboard.writeText(a.value); toast("Скопировано"); } catch(e){ toast("Не удалось скопировать"); }
+      };
+      w.querySelector('[data-n="clear"]').onclick = () => { store.set("note", ""); a.value = ""; upd(); };
+      a.focus();
+    }
+  });
+}
 
 function openSettings(){
   makeWindow({
-    id: "settings", title: "Настройки", width: 470, height: 400,
+    id: "settings", title: "Настройки", width: 500, height: 450,
     content: `
       <div class="set-row">
         <div><b>Обои</b><small>Фон рабочего стола</small></div>
@@ -310,179 +470,634 @@ function openSettings(){
         </div>
       </div>
       <div class="set-row">
-        <div><b>Акцент иконок</b><small>Цвет папок</small></div>
+        <div><b>Акцент</b><small>Цвет выделения и календаря</small></div>
         <div class="sws">
-          <i data-accent="#5a8de0" style="background:#5a8de0"></i>
           <i data-accent="#e05a9c" style="background:#e05a9c"></i>
+          <i data-accent="#5a8de0" style="background:#5a8de0"></i>
           <i data-accent="#5ad0a0" style="background:#5ad0a0"></i>
           <i data-accent="#e0a85a" style="background:#e0a85a"></i>
+          <i data-accent="#9b5cff" style="background:#9b5cff"></i>
+          <i data-accent="#ff5c7c" style="background:#ff5c7c"></i>
         </div>
       </div>
       <div class="set-row">
-        <div><b>Сброс</b><small>Вернуть позиции иконок</small></div>
-        <button class="seg" id="resetIcons" style="background:rgba(255,255,255,.12);border-radius:9px;padding:6px 12px;color:#fff;cursor:pointer;border:1px solid rgba(255,255,255,.2)">сбросить</button>
+        <div><b>Показывать документы</b><small>Открытые окна в доке</small></div>
+        <div class="seg">
+          <button data-dr="1">да</button>
+          <button data-dr="0">нет</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <div><b>Сброс рабочего стола</b><small>Вернуть все иконки и позиции</small></div>
+        <button class="btn" id="resetIcons">сбросить</button>
+      </div>
+      <div class="set-row">
+        <div><b>Память рабочего стола</b><small>Заметки, настройки, корзина</small></div>
+        <button class="btn" id="wipe">стереть всё</button>
       </div>`,
     onMount(w){
-      w.querySelectorAll("[data-wall]").forEach(b => b.onclick = () => {
-        document.getElementById("wall").style.backgroundImage = `url("${b.dataset.wall}")`;
-        store.set("wall", b.dataset.wall);
-      });
+      $$("[data-t]").forEach(b => b.classList.toggle("on", b.dataset.t === document.body.dataset.theme));
       w.querySelectorAll("[data-t]").forEach(b => b.onclick = () => applyTheme(b.dataset.t));
-      w.querySelectorAll("[data-accent]").forEach(b => b.onclick = () => {
-        document.documentElement.style.setProperty("--folder", b.dataset.accent);
-        document.querySelectorAll(".glyph.folder").forEach(f => f.style.background = `linear-gradient(160deg,${b.dataset.accent},${shade(b.dataset.accent, -30)})`);
-        store.set("accent", b.dataset.accent);
+      w.querySelectorAll("[data-accent]").forEach(b => {
+        b.classList.toggle("on", b.dataset.accent === store.get("accent", "#e05a9c"));
+        b.onclick = () => applyAccent(b.dataset.accent);
       });
-      w.querySelector("#resetIcons").onclick = () => { store.set("iconPos", {}); location.reload(); };
+      w.querySelectorAll("[data-wall]").forEach(b => b.onclick = () => {
+        $("#wall").style.backgroundImage = `url("${b.dataset.wall}")`;
+        store.set("wall", b.dataset.wall);
+        toast("Обои обновлены");
+      });
+      w.querySelectorAll("[data-dr]").forEach(b => b.onclick = () => {
+        store.set("dockRuns", b.dataset.dr === "1");
+        document.body.dataset.dockruns = b.dataset.dr;
+        toast(b.dataset.dr === "1" ? "Документы в доке" : "Документы скрыты");
+      });
+      w.querySelector("#resetIcons").onclick = () => {
+        store.set("iconPos", {}); store.set("hiddenIcons", []);
+        toast("Рабочий стол сброшен"); setTimeout(() => location.reload(), 500);
+      };
+      w.querySelector("#wipe").onclick = () => {
+        Object.keys(localStorage).filter(k => k.startsWith("werz.")).forEach(k => localStorage.removeItem(k));
+        toast("Память очищена"); setTimeout(() => location.reload(), 600);
+      };
     }
   });
 }
 
-function shade(hex, pct){
-  const n = parseInt(hex.slice(1), 16);
-  const r = Math.max(0, Math.min(255, (n >> 16) + pct));
-  const g = Math.max(0, Math.min(255, ((n >> 8) & 255) + pct));
-  const b = Math.max(0, Math.min(255, (n & 255) + pct));
-  return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
-}
-
-function openNotes(){
-  makeWindow({
-    id: "notes", title: "Заметки", width: 520, height: 420, content: `
-      <textarea id="noteArea" placeholder="Пиши сюда. Сохраняется само."></textarea>
-      <div class="notes-foot"><span id="noteSave">сохранено</span><span id="noteCount">0 символов</span></div>`,
-    onMount(w){
-      const a = w.querySelector("#noteArea");
-      a.value = store.get("note", "");
-      const count = w.querySelector("#noteCount");
-      const state = w.querySelector("#noteSave");
-      const upd = () => { count.textContent = a.value.length + " символов"; };
-      upd();
-      let t;
-      a.addEventListener("input", () => {
-        upd(); state.textContent = "пишу…";
-        clearTimeout(t);
-        t = setTimeout(() => { store.set("note", a.value); state.textContent = "сохранено"; }, 400);
-      });
-      a.focus();
-    }
-  });
-}
-
+/* ---------- файлы / папки ---------- */
+const REL = "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/";
 const FOLDERS = {
-  "GigaChat": { glyph: "🤖", items: [
-    { name: "GigaChat — стекло", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/gigachat-agent-web.exe", kind: "exe" },
-    { name: "GigaChat — консоль", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/gigachat-agent-cli.exe", kind: "exe" },
-    { name: "GigaChat — терминал", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/gigachat-agent-tui.exe", kind: "exe" },
-    { name: "Установщик", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/gigachat-agent-setup.exe", kind: "exe" },
-    { name: "Голосовая Аиса", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/werz_voice_anime.exe", kind: "exe" }
+  "GigaChat": { folder: "folder-pink", color: "#e05a9c", icon: "robot", items: [
+    { name: "GigaChat — стекло", file: "gigachat-agent-web.exe", kind: "exe" },
+    { name: "GigaChat — консоль", file: "gigachat-agent-cli.exe", kind: "exe" },
+    { name: "GigaChat — терминал", file: "gigachat-agent-tui.exe", kind: "exe" },
+    { name: "Установщик", file: "gigachat-agent-setup.exe", kind: "exe" },
+    { name: "Голосовая Аиса", file: "werz_voice_anime.exe", kind: "exe" }
   ]},
-  "Android": { glyph: "📱", items: [
-    { name: "GigaChat-Agent.apk", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/GigaChatAgent.apk", kind: "apk" }
+  "Android": { folder: "folder-green", color: "#5ad0a0", icon: "android", items: [
+    { name: "GigaChat-Agent.apk", file: "GigaChatAgent.apk", kind: "apk" }
   ]},
-  "Облако": { glyph: "☁️", items: [
-    { name: "werz_drive (Google)", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/werz_drive.exe", kind: "exe" }
+  "Облако": { folder: "folder-cyan", color: "#4fd0e5", icon: "cloud", items: [
+    { name: "werz_drive (Google)", file: "werz_drive.exe", kind: "exe" }
   ]},
-  "Оболочка": { glyph: "🪟", items: [
-    { name: "AnimeShell", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/AnimeShell.exe", kind: "exe" }
+  "Оболочка": { folder: "folder-violet", color: "#9b5cff", icon: "window", items: [
+    { name: "AnimeShell", file: "AnimeShell.exe", kind: "exe" }
   ]},
-  "Игры": { glyph: "🎮", items: [
-    { name: "Minecraft Launcher", url: "https://github.com/werzwer228-hue/neon-demo/releases/download/agent-v1/McLauncher.exe", kind: "exe" }
+  "Игры": { folder: "folder-orange", color: "#e0a85a", icon: "gamepad", items: [
+    { name: "Minecraft Launcher", file: "McLauncher.exe", kind: "exe" }
   ]}
 };
 
 function openFolder(name){
   const f = FOLDERS[name];
   const items = f.items.map(it => `
-    <div class="fm-item" data-url="${it.url}" data-name="${it.name}">
-      <div class="ico">${it.kind === "apk" ? "📦" : "⚙️"}</div>
+    <div class="fm-item" data-url="${REL + it.file}" data-name="${it.name}">
+      <div class="ico">${svg(it.kind === "apk" ? "android" : "file")}</div>
       <b>${it.name}</b>
       <small>${it.kind.toUpperCase()} · скачать</small>
     </div>`).join("");
-  const w = makeWindow({
-    id: "fm-" + name, title: name, width: 620, height: 380,
-    content: `<div class="crumb">Мой диск / ${name}</div><div class="fm-grid">${items}</div>`,
+  makeWindow({
+    id: "fm-" + name, title: name, width: 640, height: 400,
+    content: `<div class="crumb">${svg(f.folder, f.color).replace(/viewBox="[^"]*"/, 'viewBox="0 0 24 24" style="width:15px;height:15px"')} Мой диск / <b>${name}</b></div>
+      <div class="fm-grid">${items}</div>`,
     onMount(w){
       w.querySelectorAll(".fm-item").forEach(el => {
-        el.onclick = () => window.open(el.dataset.url, "_blank", "noopener");
+        el.onclick = () => { window.open(el.dataset.url, "_blank", "noopener"); toast("Скачивается: " + el.dataset.name); };
         el.oncontextmenu = e => { e.preventDefault(); showCtx(e.clientX, e.clientY, el.dataset.url); };
       });
     }
   });
-  return w;
 }
+
+function openFiles(){ openFolder("GigaChat"); }
 
 /* ---------- контекст-меню ---------- */
 const ctx = $("#ctx");
-let ctxUrl = "";
-function showCtx(x, y, url){
-  ctxUrl = url || "";
+let ctxUrl = "", ctxIcon = null;
+function showCtx(x, y, url, iconEl){
+  ctxUrl = url || ""; ctxIcon = iconEl || null;
   ctx.style.display = "block";
-  ctx.style.left = Math.min(x, window.innerWidth - 190) + "px";
-  ctx.style.top = Math.min(y, window.innerHeight - 150) + "px";
+  ctx.style.left = Math.min(x, window.innerWidth - 200) + "px";
+  ctx.style.top = Math.min(y, window.innerHeight - 210) + "px";
 }
 document.addEventListener("click", e => { if (!ctx.contains(e.target)) ctx.style.display = "none"; });
-ctx.querySelector('[data-act="open"]').onclick = () => { if (ctxUrl) window.open(ctxUrl, "_blank", "noopener"); ctx.style.display = "none"; };
-ctx.querySelector('[data-act="download"]').onclick = () => { if (ctxUrl) window.open(ctxUrl, "_blank", "noopener"); ctx.style.display = "none"; };
-ctx.querySelector('[data-act="refresh"]').onclick = () => location.reload();
+ctx.querySelector('[data-c="open"]').onclick = () => {
+  if (ctxUrl) window.open(ctxUrl, "_blank", "noopener");
+  else if (ctxIcon) ctxIcon.__open && ctxIcon.__open();
+  ctx.style.display = "none";
+};
+ctx.querySelector('[data-c="download"]').onclick = () => {
+  if (ctxUrl) window.open(ctxUrl, "_blank", "noopener"); else toast("У папки нет файла для скачивания");
+  ctx.style.display = "none";
+};
+ctx.querySelector('[data-c="rename"]').onclick = () => {
+  if (!ctxIcon) return;
+  const cur = ctxIcon.querySelector("span").textContent;
+  const v = prompt("Новое имя", cur);
+  if (v && v.trim()){
+    ctxIcon.querySelector("span").textContent = v.trim();
+    store.set("renamed." + ctxIcon.dataset.uid, v.trim());
+    toast("Переименовано");
+  }
+  ctx.style.display = "none";
+};
+ctx.querySelector('[data-c="del"]').onclick = () => {
+  if (ctxIcon){
+    const hidden = store.get("hiddenIcons", []);
+    hidden.push(ctxIcon.dataset.uid); store.set("hiddenIcons", hidden);
+    ctxIcon.remove(); toast("Иконка убрана");
+  }
+  ctx.style.display = "none";
+};
+ctx.querySelector('[data-c="reset"]').onclick = () => { location.reload(); };
 
-/* ---------- иконки рабочего стола ---------- */
-const iconsEl = $("#icons");
+/* ---------- список иконок ---------- */
 const ICONS = [
-  { id: "notes", label: "Заметки", glyph: "📝", act: openNotes },
-  { id: "settings", label: "Настройки", glyph: "⚙️", act: openSettings },
-  ...Object.keys(FOLDERS).map(k => ({ id: "folder-" + k, label: k, folder: true, act: () => openFolder(k) })),
-  { id: "site", label: "Сайт", glyph: "🌐", act: () => location.href = "index.html" }
+  { id: "notes", label: "Заметки", icon: "notes", act: openNotes },
+  { id: "settings", label: "Настройки", icon: "settings", act: openSettings },
+  { id: "about", label: "О системе", icon: "info", act: openAbout },
+  ...Object.keys(FOLDERS).map(k => ({ id: "folder-" + k, label: k, folder: FOLDERS[k].folder, act: () => openFolder(k) })),
+  { id: "calc", label: "Калькулятор", icon: "calculator", act: openCalculator },
+  { id: "calendar", label: "Календарь", icon: "calendar", act: openCalendar },
+  { id: "search", label: "Поиск", icon: "search", act: openSearch },
+  { id: "monitor", label: "Монитор", icon: "chip", act: openMonitor },
+  { id: "notes-app", label: "Текст", icon: "file", act: () => openEditor() },
+  { id: "paint", label: "Рисовать", icon: "paint", act: openPaint },
+  { id: "music", label: "Шум", icon: "music", act: openNoise },
+  { id: "trash", label: "Корзина", icon: "trash", act: openTrash },
+  { id: "site", label: "Сайт", icon: "browser", act: () => location.href = "index.html" }
 ];
 
-ICONS.forEach(it => {
-  const b = document.createElement("div");
-  b.className = "icon";
-  b.tabIndex = 0;
-  b.innerHTML = `<div class="glyph ${it.folder ? "folder" : ""}">${it.glyph}</div><span>${it.label}</span>`;
-  b.onclick = () => { document.querySelectorAll(".icon").forEach(x => x.classList.remove("selected")); b.classList.add("selected"); it.act(); };
-  b.ondblclick = it.act;
-  b.onkeydown = e => { if (e.key === "Enter") it.act(); };
-  iconsEl.appendChild(b);
-});
+function buildDesktop(){
+  const iconsEl = $("#icons");
+  iconsEl.innerHTML = "";
+  const hidden = store.get("hiddenIcons", []);
+  const renamed = store.get("renamed", {});
+  ICONS.forEach(it => {
+    const uid = it.id || ("u" + Math.random().toString(36).slice(2, 8));
+    if (hidden.includes(uid)) return;
+    const b = document.createElement("div");
+    b.className = "icon" + (it.folder ? " folder" : "");
+    b.tabIndex = 0; b.dataset.uid = uid;
+    b.draggable = true;
+    const art = it.folder ? folderSvg(it.folder) : svg(it.icon, it.color);
+    b.innerHTML = `<div class="art">${art}</div><span>${renamed[uid] || it.label}</span>`;
+    b.onclick = () => { $$(".icon").forEach(x => x.classList.remove("selected")); b.classList.add("selected"); };
+    if (!it.folder) b.onclick = () => { b.click(); };
+    b.addEventListener("click", () => { $$(".icon").forEach(x => x.classList.remove("selected")); b.classList.add("selected"); });
+    b.ondblclick = it.act;
+    b.onkeydown = e => { if (e.key === "Enter") it.act(); };
+    b.oncontextmenu = e => { e.preventDefault(); showCtx(e.clientX, e.clientY, "", b); };
+    b.__open = it.act;
+    b.addEventListener("dragstart", e => { b.classList.add("dragging"); e.dataTransfer.setData("text/plain", uid); });
+    b.addEventListener("dragend", () => b.classList.remove("dragging"));
+    b.addEventListener("dragover", e => e.preventDefault());
+    b.addEventListener("drop", e => {
+      e.preventDefault();
+      const from = e.dataTransfer.getData("text/plain");
+      const src = document.querySelector(`.icon[data-uid="${from}"]`);
+      if (!src || src === b) return;
+      if (src.nextSibling === b) iconsEl.insertBefore(b, src);
+      else iconsEl.insertBefore(src, b);
+      saveOrder();
+    });
+    iconsEl.appendChild(b);
+  });
+  applyOrder();
+}
+function saveOrder(){
+  store.set("iconOrder", $$(".icon").map(e => e.dataset.uid));
+}
+function applyOrder(){
+  const order = store.get("iconOrder", []);
+  if (!order.length) return;
+  const iconsEl = $("#icons");
+  order.forEach(uid => {
+    const el = iconsEl.querySelector(`.icon[data-uid="${uid}"]`);
+    if (el) iconsEl.appendChild(el);
+  });
+}
 
-/* двойной клик по фону — снять выделение */
-$(".desktop").addEventListener("click", e => { if (e.target === iconsEl || e.target.classList.contains("desktop")) document.querySelectorAll(".icon").forEach(x => x.classList.remove("selected")); });
+/* ---------- калькулятор ---------- */
+function openCalculator(){
+  makeWindow({
+    id: "calc", title: "Калькулятор", width: 330, height: 430,
+    content: `<div class="calc">
+      <div class="out" id="calcOut">0</div>
+      <div class="keys">
+        <button data-k="C">C</button><button data-k="±">±</button><button data-k="%">%</button><button class="op" data-k="/">÷</button>
+        <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button><button class="op" data-k="*">×</button>
+        <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button><button class="op" data-k="-">−</button>
+        <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button class="op" data-k="+">+</button>
+        <button data-k="0">0</button><button data-k=".">.</button><button data-k="←">←</button><button class="eq" data-k="=">=</button>
+      </div></div>`,
+    onMount(w){
+      const out = w.querySelector("#calcOut");
+      let cur = "0", acc = null, op = null, fresh = true;
+      const show = () => out.textContent = cur.length > 14 ? Number(cur).toPrecision(10) : cur;
+      const calc = (a, b, o) => o === "+" ? a + b : o === "-" ? a - b : o === "*" ? a * b : o === "/" ? (b === 0 ? NaN : a / b) : b;
+      w.querySelectorAll("[data-k]").forEach(btn => btn.onclick = () => {
+        const k = btn.dataset.k;
+        if (/[0-9]/.test(k)){ cur = (cur === "0" || fresh) ? k : cur + k; fresh = false; }
+        else if (k === "."){ if (!cur.includes(".")) cur += "."; fresh = false; }
+        else if (k === "C"){ cur = "0"; acc = null; op = null; fresh = true; }
+        else if (k === "←"){ cur = cur.length > 1 ? cur.slice(0, -1) : "0"; }
+        else if (k === "±"){ cur = String(Number(cur) * -1); }
+        else if (k === "%"){ cur = String(Number(cur) / 100); }
+        else if (["+","-","*","/"].includes(k)){
+          if (op && !fresh){ acc = calc(acc, Number(cur), op); cur = String(acc); }
+          else acc = Number(cur);
+          op = k; fresh = true;
+        } else if (k === "="){
+          if (op){ cur = String(calc(acc, Number(cur), op)); acc = null; op = null; fresh = true; }
+        }
+        if (cur === "NaN" || cur === "Infinity"){ cur = "ошибка"; acc = null; op = null; }
+        show();
+      });
+    }
+  });
+}
+
+/* ---------- календарь + часы ---------- */
+function openCalendar(){
+  makeWindow({
+    id: "calendar", title: "Календарь", width: 420, height: 440,
+    content: `<div class="bigclock" id="bigClock">--:--</div>
+      <div style="text-align:center;color:rgba(255,255,255,.6);font-size:12.5px;margin-bottom:14px" id="calToday"></div>
+      <div class="cal" id="calGrid"></div>`,
+    onMount(w){
+      const bc = w.querySelector("#bigClock");
+      const tick2 = () => bc.textContent = new Date().toLocaleTimeString("ru-RU", { hour:"2-digit", minute:"2-digit" });
+      tick2(); const iv = setInterval(tick2, 1000);
+      w.__cleanup = () => clearInterval(iv);
+      const d = new Date();
+      const y = d.getFullYear(), m = d.getMonth();
+      w.querySelector("#calToday").textContent = d.toLocaleDateString("ru-RU", { day:"numeric", month:"long", year:"numeric", weekday:"long" });
+      const first = new Date(y, m, 1).getDay();
+      const days = new Date(y, m + 1, 0).getDate();
+      let html = ["пн","вт","ср","чт","пт","сб","вс"].map(x => `<div class="hd">${x}</div>`).join("");
+      const offset = (first + 6) % 7;
+      for (let i = 0; i < offset; i++) html += `<div class="d pad"></div>`;
+      for (let i = 1; i <= days; i++) html += `<div class="d${i === d.getDate() ? " today" : ""}">${i}</div>`;
+      w.querySelector("#calGrid").innerHTML = html;
+    }
+  });
+}
+
+/* ---------- поиск (Spotlight) ---------- */
+function openSearch(){
+  makeWindow({
+    id: "search", title: "Поиск", width: 470, height: 300,
+    content: `<div class="spot">${svg("search")}<input id="spotIn" placeholder="Программы, заметки, файлы…"></div>
+      <div class="sres" id="spotOut"></div>`,
+    onMount(w){
+      const inp = w.querySelector("#spotIn");
+      const out = w.querySelector("#spotOut");
+      const all = [
+        ...ICONS.map(i => ({ label: i.label, act: i.act, icon: i.icon || "folder-grey", isFolder: !!i.folder })),
+        ...Object.entries(FOLDERS).flatMap(([k, f]) => f.items.map(it => ({ label: it.name, act: () => openFolder(k), icon: "file" })))
+      ];
+      const draw = () => {
+        const q = inp.value.trim().toLowerCase();
+        const res = q ? all.filter(i => i.label.toLowerCase().includes(q)).slice(0, 9) : all.slice(0, 9);
+        out.innerHTML = "";
+        res.forEach(r => {
+          const d = document.createElement("div");
+          d.innerHTML = (r.isFolder ? folderSvg(r.icon) : svg(r.icon)) + `<span>${r.label}</span>`;
+          d.querySelector("svg").style.width = "17px"; d.querySelector("svg").style.height = "17px";
+          d.onclick = () => { r.act(); };
+          out.appendChild(d);
+        });
+      };
+      inp.addEventListener("input", draw);
+      inp.addEventListener("keydown", e => { if (e.key === "Enter"){ const first = out.firstChild; if (first) first.click(); } });
+      draw(); inp.focus();
+    }
+  });
+}
+
+/* ---------- монитор системы ---------- */
+function openMonitor(){
+  makeWindow({
+    id: "monitor", title: "Монитор", width: 470, height: 400,
+    content: `<div class="mon">
+      <div class="card"><b>Память JS</b><div class="v" id="mMem">—</div><div class="bar"><i id="bMem" style="width:0"></i></div></div>
+      <div class="card"><b>Ядра</b><div class="v" id="mCpu">—</div><div class="bar"><i id="bCpu" style="width:0"></i></div></div>
+      <div class="card"><b>Разрешение</b><div class="v" id="mRes">—</div></div>
+      <div class="card"><b>Сеть</b><div class="v" id="mNet">—</div></div>
+      <div class="card"><b>Платформа</b><div class="v" id="mPlat" style="font-size:14px">—</div></div>
+      <div class="card"><b>Сессия</b><div class="v" id="mUp" style="font-size:16px">—</div></div>
+    </div>
+    <p style="color:rgba(255,255,255,.5);font-size:11.5px;margin-top:14px">Браузерная песочница: показывает, что доступно странице.</p>`,
+    onMount(w){
+      const t0 = Date.now();
+      const upd = () => {
+        const mem = performance.memory;
+        if (mem){
+          const mb = (mem.usedJSHeapSize / 1048576).toFixed(0);
+          w.querySelector("#mMem").textContent = mb + " МБ";
+          w.querySelector("#bMem").style.width = Math.min(100, mem.usedJSHeapSize / mem.jsHeapSizeLimit * 100) + "%";
+        } else w.querySelector("#mMem").textContent = "скрыто";
+        w.querySelector("#mCpu").textContent = (navigator.hardwareConcurrency || "?") + " потоков";
+        w.querySelector("#bCpu").style.width = "72%";
+        w.querySelector("#mRes").textContent = window.innerWidth + "×" + window.innerHeight;
+        w.querySelector("#mNet").textContent = navigator.onLine ? "онлайн" : "офлайн";
+        w.querySelector("#mPlat").textContent = navigator.platform || navigator.userAgent.split(" ")[0];
+        const s = Math.floor((Date.now() - t0) / 1000);
+        w.querySelector("#mUp").textContent = Math.floor(s/60) + ":" + String(s%60).padStart(2,"0");
+      };
+      upd();
+      const iv = setInterval(upd, 1000);
+      w.querySelector('[data-w="close"]').addEventListener("click", () => clearInterval(iv), { once: true });
+    }
+  });
+}
+
+/* ---------- текстовый редактор ---------- */
+function openEditor(){
+  makeWindow({
+    id: "editor", title: "Текст", width: 520, height: 400,
+    content: `<div class="app-toolbar">
+        <button class="btn" data-f="new">Новый</button>
+        <button class="btn" data-f="save">Сохранить файл</button>
+        <button class="btn" data-f="txt">Скачать .txt</button>
+      </div>
+      <textarea id="edArea" placeholder="Текст…"></textarea>`,
+    onMount(w){
+      const a = w.querySelector("#edArea");
+      const key = "editor." + (store.get("edDoc") || 1);
+      a.value = store.get(key, "");
+      let t;
+      a.addEventListener("input", () => {
+        clearTimeout(t);
+        t = setTimeout(() => store.set(key, a.value), 400);
+      });
+      w.querySelector('[data-f="new"]').innerHTML = 'Новый';
+      // заменить маску на текст после загрузки иконок
+      $$(".app-toolbar .btn svg").forEach(s => s.remove());
+      w.querySelector('[data-f="new"]').onclick = () => { a.value = ""; store.set(key, ""); toast("Пустой документ"); };
+      w.querySelector('[data-f="save"]').onclick = () => { store.set(key, a.value); toast("Сохранено в браузере"); };
+      w.querySelector('[data-f="txt"]').onclick = () => {
+        const blob = new Blob([a.value], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a2 = document.createElement("a");
+        a2.href = url; a2.download = "werz-text-" + Date.now() + ".txt"; a2.click();
+        URL.revokeObjectURL(url);
+      };
+      a.focus();
+    }
+  });
+}
+
+/* ---------- рисовалка ---------- */
+function openPaint(){
+  makeWindow({
+    id: "paint", title: "Рисовать", width: 600, height: 470,
+    content: `<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+        <input type="color" id="pColor" value="#e05a9c" style="width:34px;height:32px;border:none;background:none;cursor:pointer">
+        <input type="range" id="pSize" min="1" max="30" value="5" style="width:110px">
+        <button class="btn" id="pClear">Очистить</button>
+        <button class="btn" id="pSave">Скачать PNG</button>
+      </div>
+      <canvas id="cv" style="width:100%;height:340px;border-radius:12px;background:rgba(255,255,255,.96);touch-action:none;cursor:crosshair"></canvas>`,
+    onMount(w){
+      const cv = w.querySelector("#cv");
+      const ctx2 = cv.getContext("2d");
+      const fit = () => {
+        const r = cv.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        const img = cv.width ? ctx2.getImageData(0,0,cv.width,cv.height) : null;
+        cv.width = r.width * dpr; cv.height = r.height * dpr;
+        ctx2.scale(dpr, dpr);
+        ctx2.fillStyle = "#fff"; ctx2.fillRect(0,0,r.width,r.height);
+        if (img) try { ctx2.putImageData(img, 0, 0); } catch(e){}
+      };
+      setTimeout(fit, 60);
+      let draw = false;
+      const pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+      const pen = () => (ctx2.lineWidth = w.querySelector("#pSize").value, ctx2.lineCap = "round", ctx2.strokeStyle = w.querySelector("#pColor").value);
+      cv.addEventListener("pointerdown", e => { draw = true; pen(); const p = pos(e); ctx2.beginPath(); ctx2.moveTo(p.x,p.y); });
+      cv.addEventListener("pointermove", e => { if (!draw) return; pen(); const p = pos(e); ctx2.lineTo(p.x,p.y); ctx2.stroke(); });
+      window.addEventListener("pointerup", () => draw = false);
+      w.querySelector("#pClear").onclick = () => { const r = cv.getBoundingClientRect(); ctx2.fillStyle = "#fff"; ctx2.fillRect(0,0,r.width,r.height); };
+      w.querySelector("#pSave").onclick = () => {
+        const a = document.createElement("a");
+        a.href = cv.toDataURL("image/png"); a.download = "werz-drawing-" + Date.now() + ".png"; a.click();
+      };
+    }
+  });
+}
+
+/* ---------- генератор шума (синтезатор) ---------- */
+function openNoise(){
+  makeWindow({
+    id: "music", title: "Шум", width: 380, height: 300,
+    content: `<p style="color:rgba(255,255,255,.65);font-size:12.5px;margin:0 0 14px">Электронный фон генерируется прямо в браузере, файлов нет.</p>
+      <div class="set-row"><div><b>Громкость</b><small>Звук фона</small></div><input type="range" id="nVol" min="0" max="100" value="22" style="width:120px"></div>
+      <div class="set-row"><div><b>Стиль</b><small>Режим</small></div>
+        <div class="seg"><button data-m="chords" class="on">аккорды</button><button data-m="arp">арпеджио</button></div></div>
+      <div style="margin-top:14px"><button class="btn" id="nToggle">Включить</button></div>`,
+    onMount(w){
+      let ac = null, gain = null, st = null, playing = false, mode = "chords", timer = null;
+      const start = () => {
+        ac = new (window.AudioContext || window.webkitAudioContext)();
+        gain = ac.createGain(); gain.gain.value = w.querySelector("#nVol").value / 100; gain.connect(ac.destination);
+        const scale = [0,3,5,7,10];
+        const root = 220;
+        const playNote = (freq, dur) => {
+          const o = ac.createOscillator(), g = ac.createGain();
+          o.type = "sawtooth"; o.frequency.value = freq;
+          g.gain.setValueAtTime(0, ac.currentTime);
+          g.gain.linearRampToValueAtTime(0.18, ac.currentTime + .02);
+          g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
+          o.connect(g); g.connect(gain); o.start(); o.stop(ac.currentTime + dur);
+        };
+        const beat = () => {
+          if (mode === "chords"){
+            scale.slice(0,3).forEach((s, i) => playNote(root * Math.pow(2, s/12) * (i ? 1.5 : 1), 1.2));
+          } else {
+            playNote(root * Math.pow(2, scale[Math.floor(Math.random()*scale.length)]/12), .35);
+          }
+        };
+        beat(); timer = setInterval(beat, mode === "chords" ? 1400 : 320);
+        playing = true; w.querySelector("#nToggle").textContent = "Выключить";
+      };
+      const stop = () => {
+        clearInterval(timer); timer = null;
+        if (ac){ ac.close(); ac = null; }
+        playing = false; w.querySelector("#nToggle").textContent = "Включить";
+      };
+      w.querySelector("#nVol").oninput = e => { if (gain) gain.gain.value = e.target.value / 100; };
+      w.querySelector("#nToggle").onclick = () => playing ? stop() : start();
+      w.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
+        mode = b.dataset.m;
+        w.querySelectorAll("[data-m]").forEach(x => x.classList.toggle("on", x === b));
+        if (playing){ stop(); start(); }
+      });
+      w.querySelector('[data-w="close"]').addEventListener("click", stop, { once: true });
+    }
+  });
+}
+
+/* ---------- корзина ---------- */
+function openTrash(){
+  const hidden = store.get("hiddenIcons", []);
+  const list = ICONS.filter(i => hidden.includes(i.id || ""));
+  const html = list.length ? `<div class="fm-grid">${list.map(i => {
+    const art = i.folder ? folderSvg(i.folder) : svg(i.icon);
+    return `<div class="fm-item" data-restore="${i.id}">${art}<b>${i.label}</b><small>вернуть</small></div>`;
+  }).join("")}</div>` : `<div class="empty">${svg("trash")}Корзина пуста</div>`;
+  makeWindow({
+    id: "trash", title: "Корзина", width: 520, height: 360, content: html,
+    onMount(w){
+      w.querySelectorAll("[data-restore]").forEach(el => el.onclick = () => {
+        const id = el.dataset.restore;
+        store.set("hiddenIcons", store.get("hiddenIcons", []).filter(x => x !== id));
+        el.remove(); toast("Возвращено"); rebuildAfterRestore();
+      });
+    }
+  });
+}
+function rebuildAfterRestore(){
+  // пересобрать рабочий стол без перезагрузки
+  buildDesktop();
+}
 
 /* ---------- док ---------- */
 const DOCK = [
-  { label: "Заметки", glyph: "📝", act: openNotes },
-  { label: "Настройки", glyph: "⚙️", act: openSettings },
-  { label: "Файлы", glyph: "🗂", act: () => openFolder("GigaChat") },
-  { label: "Сайт", glyph: "🌐", act: () => location.href = "index.html" }
+  { id: "finder", label: "Файлы", icon: "file", act: openFiles },
+  { id: "search", label: "Поиск", icon: "search", act: openSearch },
+  { id: "notes", label: "Заметки", icon: "notes", act: openNotes },
+  { id: "calc", label: "Калькулятор", icon: "calculator", act: openCalculator },
+  { id: "calendar", label: "Календарь", icon: "calendar", act: openCalendar },
+  { id: "settings", label: "Настройки", icon: "settings", act: openSettings },
+  { id: "about", label: "О системе", icon: "info", act: openAbout },
+  { id: "site", label: "Сайт", icon: "browser", act: () => location.href = "index.html" }
 ];
-const dockEl = $("#dock");
-DOCK.forEach(d => {
-  const a = document.createElement("div");
-  a.className = "app"; a.title = d.label;
-  a.textContent = d.glyph;
-  a.onclick = d.act;
-  dockEl.appendChild(a);
-});
-
-/* ---------- apply stored prefs ---------- */
-const wallPref = store.get("wall", "");
-if (wallPref) document.getElementById("wall").style.backgroundImage = `url("${wallPref}")`;
-const accent = store.get("accent", "");
-if (accent) document.querySelectorAll(".glyph.folder").forEach(f => f.style.background = `linear-gradient(160deg,${accent},${shade(accent,-30)})`);
+function buildDock(){
+  const dockEl = $("#dock");
+  dockEl.innerHTML = "";
+  DOCK.forEach(d => {
+    const a = document.createElement("div");
+    a.className = "app"; a.title = d.label; a.dataset.id = d.id;
+    a.innerHTML = svg(d.icon);
+    a.onclick = d.act;
+    dockEl.appendChild(a);
+  });
+}
 
 /* ---------- меню-бар ---------- */
-document.querySelectorAll(".menubar .item").forEach(m => {
-  m.onclick = () => {
-    if (m.dataset.act === "settings") openSettings();
-    if (m.dataset.act === "notes") openNotes();
-    if (m.dataset.act === "about") makeWindow({ id:"about", title:"werz desktop", width:380, height:220,
-      content:`<div style="text-align:center;padding:14px 6px">
-        <div style="font-size:44px">⌘</div>
-        <h3 style="margin:6px 0 4px">werz desktop</h3>
-        <p style="color:rgba(255,255,255,.6);font-size:12.5px;margin:0">рабочий стол в браузере<br>заметки, настройки и программы</p></div>` });
+const MENU = {
+  search: openSearch, notes: openNotes, settings: openSettings,
+  monitor: openMonitor, about: openAbout
+};
+function bindMenubar(){
+  $$(".menubar .item").forEach(m => {
+    m.onclick = () => { if (MENU[m.dataset.act]) MENU[m.dataset.act](); };
+  });
+  $("#themeToggle").onclick = () => {
+    const order = ["auto","dark","light"];
+    applyTheme(order[(order.indexOf(document.body.dataset.theme) + 1) % order.length]);
   };
+  $("#appleBtn").onclick = openAbout;
+}
+
+function openAbout(){
+  const nav = navigator;
+  const mem = performance.memory;
+  const rows = [
+    ["Название", "werz_gerz"],
+    ["Версия", "desktop 2.0"],
+    ["Сборка", "web / статическая"],
+    ["Платформа", nav.platform || "—"],
+    ["Движок", (nav.userAgent.match(/(Chrome|Firefox|Safari|Edg)\/[\d.]+/) || ["—"])[0]],
+    ["Язык", nav.language || "—"],
+    ["Ядра", String(nav.hardwareConcurrency || "—")],
+    ["Экран", window.innerWidth + "×" + window.innerHeight + " @" + (window.devicePixelRatio || 1)],
+    ["Память JS", mem ? (mem.usedJSHeapSize / 1048576).toFixed(1) + " / " +
+      (mem.jsHeapSizeLimit / 1048576).toFixed(0) + " МБ" : "недоступно"],
+    ["Часовой пояс", Intl.DateTimeFormat().resolvedOptions().timeZone || "—"],
+    ["Сеть", nav.onLine ? "онлайн" : "офлайн"],
+    ["Иконок", String($$(".icon").length)],
+    ["Хранилище", (() => { let n = 0; try { for (const k in localStorage) if (k.startsWith("werz.")) n++; } catch(e){} return n + " записей"; })()]
+  ];
+  makeWindow({
+    id: "about", title: "О системе", width: 560, height: 520,
+    content: `<div style="text-align:center">
+        <img class="logo-xl" src="assets/logo-werz-gerz.svg" alt="werz_gerz">
+        <p style="color:rgba(255,255,255,.6);font-size:12.5px;margin:0 0 4px">рабочий стол в браузере · папки, заметки, инструменты</p>
+      </div>
+      <div class="spec">
+        ${rows.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join("")}
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <button class="btn" id="abArt">Показать арт</button>
+        <button class="btn" id="abCopy">Скопировать арт</button>
+        <button class="btn" id="abSave">Скачать логотип</button>
+      </div>
+      <div id="artBox" style="display:none"><pre class="art-pre" id="artPre"></pre></div>`,
+    onMount(w){
+      const data = window.WERZ_LOGO;
+      const artEl = w.querySelector("#artPre");
+      if (data) artEl.textContent = data.art;
+      w.querySelector("#abArt").onclick = () => {
+        const box = w.querySelector("#artBox");
+        box.style.display = box.style.display === "none" ? "block" : "none";
+      };
+      w.querySelector("#abCopy").onclick = async () => {
+        try { await navigator.clipboard.writeText(data ? data.art : ""); toast("Арт скопирован"); }
+        catch(e){ toast("Не удалось скопировать"); }
+      };
+      w.querySelector("#abSave").onclick = () => {
+        const a = document.createElement("a");
+        a.href = "assets/logo-werz-gerz.svg";
+        a.download = "werz-gerz-logo.svg";
+        a.click();
+      };
+    }
+  });
+}
+
+/* ---------- инициализация ---------- */
+document.addEventListener("contextmenu", e => {
+  if (e.target.closest(".desktop") && !e.target.closest(".icon")){
+    e.preventDefault(); showCtx(e.clientX, e.clientY, "", null);
+  }
 });
+
+(async function init(){
+  await loadIcons();
+  buildDock();
+  buildDesktop();
+  bindMenubar();
+
+  applyTheme(store.get("theme", "auto"));
+  applyAccent(store.get("accent", "#e05a9c"));
+
+  const wallPref = store.get("wall", "");
+  if (wallPref) $("#wall").style.backgroundImage = `url("${wallPref}")`;
+  document.body.dataset.dockruns = String(store.get("dockRuns", true));
+
+  // выделение снимается по клику на пустую область
+  $(".desktop").addEventListener("click", e => {
+    if (e.target === $("#icons") || e.target.classList.contains("desktop"))
+      $$(".icon").forEach(x => x.classList.remove("selected"));
+  });
+
+  // горячие клавиши
+  document.addEventListener("keydown", e => {
+    const tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea") return;
+    if (e.key === "/" || (e.key === " " && e.metaKey)){ e.preventDefault(); openSearch(); }
+    if (e.key === "Escape") $$(".win").forEach(w => { if (w.dataset.front === "1") w.remove(); });
+  });
+
+  // первый запуск — подсказка
+  if (!store.get("visited")){
+    store.set("visited", true);
+    setTimeout(() => toast("Двойной клик по папке — открыть. Правый клик — меню."), 800);
+  }
+})();
 </script>
 </body>
 </html>
