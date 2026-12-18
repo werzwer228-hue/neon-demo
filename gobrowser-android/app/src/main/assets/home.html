@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Go Browser</title>
+<style>
+  :root{
+    --bg:#030806; --panel:#050d0a; --surface:#081710;
+    --text:#d8ffe9; --muted:#6fb893; --accent:#00ff7f; --line:rgba(0,255,127,.25);
+    --mono:ui-monospace,"Roboto Mono","JetBrains Mono","DejaVu Sans Mono",monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--mono);min-height:100%;}
+  body{
+    padding:26px 16px 30px 16px;
+    background-image:
+      radial-gradient(120% 70% at 50% 0%,rgba(0,255,127,.10),transparent 60%),
+      repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);
+    background-attachment:fixed;
+  }
+  .hero{text-align:center;margin-bottom:20px}
+  .logo{width:72px;height:72px;display:block;margin:0 auto 10px;filter:drop-shadow(0 0 14px rgba(0,255,127,.35))}
+  h1{margin:0 0 4px;font-size:24px;font-weight:700;letter-spacing:-.02em;color:var(--accent);
+    text-shadow:0 0 16px rgba(0,255,127,.45)}
+  h1::before{content:"[ ";color:var(--muted);font-weight:400}
+  h1::after{content:" ]";color:var(--muted);font-weight:400}
+  .sub{margin:0;color:var(--muted);font-size:12px}
+  .sub::before{content:"// "}
+  form.search{display:flex;gap:8px;margin:0 0 10px}
+  input[type=search]{
+    flex:1;min-width:0;height:52px;border-radius:12px;border:1px solid var(--line);
+    background:var(--surface);color:var(--text);font:inherit;font-size:16px;padding:0 14px;outline:none;
+  }
+  input[type=search]::placeholder{color:var(--muted)}
+  input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(0,255,127,.15)}
+  form.search button{
+    height:52px;padding:0 14px;border-radius:12px;border:1px solid var(--accent);
+    background:var(--accent);color:#021208;font:inherit;font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer;
+  }
+  form.search button:active{background:#5dffac}
+  .engine{text-align:center;color:var(--muted);font-size:11px;margin-bottom:22px}
+  .sites{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
+  .site{
+    display:flex;flex-direction:column;justify-content:center;gap:3px;min-height:62px;padding:10px 12px;
+    background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;
+    text-decoration:none;color:var(--text);overflow:hidden;
+  }
+  .site:active{background:rgba(0,255,127,.12);border-color:var(--accent)}
+  .site b{font-size:14px;font-weight:600;color:var(--text)}
+  .site b::before{content:"[ ";color:var(--accent);font-weight:400}
+  .site b::after{content:" ]";color:var(--accent);font-weight:400}
+  .site span{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 13px;margin-bottom:16px}
+  .panel-title{color:var(--accent);font-size:11px;letter-spacing:.05em;margin-bottom:8px}
+  .row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px dashed rgba(0,255,127,.16);font-size:11.5px}
+  .row:last-child{border-bottom:none}
+  .row .k{color:var(--muted)}
+  .row .v{text-align:right;color:#7ee787}
+  .row .v::before{content:"[+] ";color:var(--accent)}
+  .hint{color:var(--muted);font-size:11px;line-height:1.6;text-align:center;margin:0}
+  .hint::before{content:"# "}
+</style>
+</head>
+<body>
+  <header class="hero">
+    <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" aria-label="Go Browser">
+      <rect x="10" y="10" width="236" height="236" rx="54" fill="#081710" stroke="#00ff7f" stroke-width="8"/>
+      <path d="M176 80 A68 68 0 1 0 196 128 L138 128" fill="none" stroke="#00ff7f" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M186 100 L232 128 L186 156 L198 128 Z" fill="#7cffb2"/>
+    </svg>
+    <h1>Go Browser</h1>
+    <p class="sub">быстр / анонимен</p>
+  </header>
+
+  <form class="search" id="searchForm" action="__ENGINE_ACTION__" method="get" autocomplete="off">
+    <input id="q" name="__ENGINE_PARAM__" type="search" placeholder="Поиск или адрес сайта…" spellcheck="false" autocapitalize="off" enterkeyhint="go">
+    <button type="submit">[ искать ]</button>
+  </form>
+  <div class="engine">[ поиск: __ENGINE_NAME__ ]</div>
+
+  <section class="sites">
+    <a class="site" href="https://web.max.ru/"><b>max</b><span>web.max.ru</span></a>
+    <a class="site" href="https://cabinet.ruobr.ru/"><b>дневник</b><span>cabinet.ruobr.ru</span></a>
+    <a class="site" href="https://chat.deepseek.com/"><b>deepseek</b><span>chat.deepseek.com</span></a>
+    <a class="site" href="https://www.youtube.com/"><b>ютуб</b><span>youtube.com</span></a>
+    <a class="site" href="https://discord.com/app"><b>discord</b><span>discord.com/app</span></a>
+    <a class="site" href="https://ru.wikipedia.org/"><b>википедия</b><span>ru.wikipedia.org</span></a>
+  </section>
+
+  <section class="panel">
+    <div class="panel-title">[ АНОНИМНОСТЬ ]</div>
+    <div class="row"><span class="k">Трекеры и реклама</span><span class="v">блокируются</span></div>
+    <div class="row"><span class="k">WebRTC</span><span class="v">защищён</span></div>
+    <div class="row"><span class="k">Гео / камера / микрофон</span><span class="v">запрещены</span></div>
+    <div class="row"><span class="k">Данные при выходе</span><span class="v">очищаются</span></div>
+  </section>
+
+  <p class="hint">Меню внизу: новая вкладка, поисковик, анонимный режим и очистка данных.</p>
+
+<script>
+(function(){
+  var form = document.getElementById('searchForm');
+  var input = document.getElementById('q');
+  form.addEventListener('submit', function(e){
+    var v = (input.value || '').trim();
+    if (!v) { e.preventDefault(); return; }
+    var isHttp = /^https?:\/\//i.test(v);
+    var isDomain = /^[^\s]+\.[a-z]{2,}(:\d+)?([\/?#].*)?$/i.test(v);
+    var isLocal = /^localhost(:\d+)?([\/?#].*)?$/i.test(v) || /^\d{1,3}(\.\d{1,3}){3}(:\d+)?([\/?#].*)?$/.test(v);
+    if (isHttp) { e.preventDefault(); location.href = v; }
+    else if (isDomain) { e.preventDefault(); location.href = 'https://' + v; }
+    else if (isLocal) { e.preventDefault(); location.href = 'http://' + v; }
+  });
+})();
+</script>
+</body>
+</html>

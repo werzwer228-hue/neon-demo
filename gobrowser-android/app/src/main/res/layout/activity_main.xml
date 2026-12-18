@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/bg"
+    android:fitsSystemWindows="true">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <FrameLayout
+            android:id="@+id/webContainer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <ProgressBar
+            android:id="@+id/progressBar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_gravity="top"
+            android:max="100"
+            android:progressTint="@color/accent"
+            android:progressBackgroundTint="@android:color/transparent"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/bottomBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@color/panel"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="6dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingBottom="4dp">
+
+            <TextView
+                android:id="@+id/anonBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_chip"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="5dp"
+                android:paddingBottom="5dp"
+                android:text="[ анонимен ]"
+                android:textColor="@color/accent"
+                android:textSize="10sp"
+                android:fontFamily="monospace" />
+
+            <EditText
+                android:id="@+id/addressBar"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_address"
+                android:hint="Поиск или адрес"
+                android:textColorHint="@color/muted"
+                android:textColor="@color/text"
+                android:textSize="16sp"
+                android:fontFamily="monospace"
+                android:inputType="textUri"
+                android:imeOptions="actionGo"
+                android:singleLine="true"
+                android:maxLines="1"
+                android:importantForAutofill="no"
+                android:paddingStart="14dp"
+                android:paddingEnd="12dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center">
+
+            <LinearLayout android:id="@+id/nav_back" style="@style/NavItem">
+                <ImageView style="@style/NavIcon" android:src="@drawable/ic_back" android:contentDescription="Назад" />
+                <TextView style="@style/NavLabel" android:text="назад" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/nav_forward" style="@style/NavItem">
+                <ImageView style="@style/NavIcon" android:src="@drawable/ic_forward" android:contentDescription="Вперёд" />
+                <TextView style="@style/NavLabel" android:text="вперёд" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/nav_home" style="@style/NavItem">
+                <ImageView style="@style/NavIcon" android:src="@drawable/ic_home" android:contentDescription="Домой" />
+                <TextView style="@style/NavLabel" android:text="домой" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/nav_tabs" style="@style/NavItem">
+                <ImageView style="@style/NavIcon" android:src="@drawable/ic_tabs" android:contentDescription="Вкладки" />
+                <TextView android:id="@+id/navTabsLabel" style="@style/NavLabel" android:text="вкладки" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/nav_menu" style="@style/NavItem">
+                <ImageView style="@style/NavIcon" android:src="@drawable/ic_menu" android:contentDescription="Меню" />
+                <TextView style="@style/NavLabel" android:text="меню" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
