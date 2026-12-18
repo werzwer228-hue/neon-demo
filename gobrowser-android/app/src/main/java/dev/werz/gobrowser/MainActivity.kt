@@ -411,7 +411,7 @@ class MainActivity : AppCompatActivity() {
         val refresh = SwipeRefreshLayout(this)
         refresh.setColorSchemeColors(ACCENT)
         refresh.setProgressBackgroundColorSchemeColor(SURFACE)
-        val wvParams = SwipeRefreshLayout.LayoutParams(
+        val wvParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         )
         refresh.addView(wv, wvParams)
