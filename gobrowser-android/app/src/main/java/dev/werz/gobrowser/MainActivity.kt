@@ -9,15 +9,12 @@ import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.text.Editable
 import android.text.TextUtils
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
@@ -39,8 +36,10 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import org.json.JSONArray
 import java.io.ByteArrayInputStream
 import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicInteger
@@ -56,7 +55,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val HOME_URL = "https://gobrowser.home/"
         private val TRACKER_DOMAINS = listOf(
             "doubleclick.net", "googlesyndication.com", "google-analytics.com", "googletagmanager.com",
             "googleadservices.com", "googletagservices.com", "scorecardresearch.com", "quantserve.com",
@@ -65,13 +63,13 @@ class MainActivity : AppCompatActivity() {
             "clarity.ms", "yandex-metrica.com", "mc.yandex.ru", "facebook.net", "connect.facebook.net",
             "analytics.google.com", "stats.g.doubleclick.net", "pixel.facebook.com", "bat.bing.com"
         )
-        private val ACCENT = Color.parseColor("#00ff7f")
-        private val TEXT = Color.parseColor("#d8ffe9")
-        private val MUTED = Color.parseColor("#6fb893")
-        private val BG = Color.parseColor("#030806")
-        private val PANEL = Color.parseColor("#050d0a")
-        private val SURFACE = Color.parseColor("#081710")
-        private val RED = Color.parseColor("#ff7a7a")
+        private val ACCENT = Color.parseColor("#6fc3a0")
+        private val TEXT = Color.parseColor("#e6ebf2")
+        private val MUTED = Color.parseColor("#8b95a6")
+        private val BG = Color.parseColor("#0e1116")
+        private val PANEL = Color.parseColor("#141922")
+        private val SURFACE = Color.parseColor("#1b2230")
+        private val RED = Color.parseColor("#e06c75")
     }
 
     private val engines = linkedMapOf(
@@ -94,19 +92,28 @@ class MainActivity : AppCompatActivity() {
     private lateinit var navBack: LinearLayout
     private lateinit var navForward: LinearLayout
     private lateinit var navTabsLabel: TextView
+    private lateinit var settingsScreen: LinearLayout
+    private lateinit var settingsContent: LinearLayout
+    private lateinit var settingsScroll: ScrollView
 
     private val tabs = mutableListOf<BrowserTab>()
     private var activeTab: BrowserTab? = null
     private var nextTabId = 1L
+    private var settingsVisible = false
 
     private val blockedTrackers = AtomicInteger(0)
     private val requestsTotal = AtomicInteger(0)
 
     private val prefs by lazy { getSharedPreferences("gobrowser", Context.MODE_PRIVATE) }
-    @Volatile private var anonMode: Boolean = true
     private var engineId: String = "ddg-lite"
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun boolPref(key: String, def: Boolean = true): Boolean = prefs.getBoolean(key, def)
+
+    private fun intPref(key: String, def: Int): Int = prefs.getInt(key, def)
+
+    private fun currentEngine(): Engine = engines[engineId] ?: engines.values.first()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -114,7 +121,6 @@ class MainActivity : AppCompatActivity() {
         window.navigationBarColor = PANEL
         setContentView(R.layout.activity_main)
 
-        anonMode = prefs.getBoolean("anon_mode", true)
         engineId = prefs.getString("engine", "ddg-lite") ?: "ddg-lite"
         if (!engines.containsKey(engineId)) engineId = "ddg-lite"
 
@@ -125,22 +131,31 @@ class MainActivity : AppCompatActivity() {
         navBack = findViewById(R.id.nav_back)
         navForward = findViewById(R.id.nav_forward)
         navTabsLabel = findViewById(R.id.navTabsLabel)
+        settingsScreen = findViewById(R.id.settingsScreen)
+        settingsContent = findViewById(R.id.settingsContent)
+        settingsScroll = findViewById(R.id.settingsScroll)
 
-        val navHome = findViewById<LinearLayout>(R.id.nav_home)
+        val navSettings = findViewById<LinearLayout>(R.id.nav_settings)
         val navTabs = findViewById<LinearLayout>(R.id.nav_tabs)
         val navMenu = findViewById<LinearLayout>(R.id.nav_menu)
+        val settingsClose = findViewById<TextView>(R.id.settingsClose)
 
         navBack.setOnClickListener {
+            if (settingsVisible) { closeSettings(); return@setOnClickListener }
             val wv = activeTab?.webView ?: return@setOnClickListener
             if (wv.canGoBack()) wv.goBack()
         }
         navForward.setOnClickListener {
+            if (settingsVisible) { closeSettings(); return@setOnClickListener }
             val wv = activeTab?.webView ?: return@setOnClickListener
             if (wv.canGoForward()) wv.goForward()
         }
-        navHome.setOnClickListener { goHomeActive() }
-        navTabs.setOnClickListener { showTabsDialog() }
-        navMenu.setOnClickListener { showMenu() }
+        navSettings.setOnClickListener {
+            if (settingsVisible) closeSettings() else openSettings()
+        }
+        navTabs.setOnClickListener { closeSettings(); showTabsDialog() }
+        navMenu.setOnClickListener { closeSettings(); showMenu() }
+        settingsClose.setOnClickListener { closeSettings() }
 
         addressBar.setOnEditorActionListener { _, actionId, event ->
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE ||
@@ -153,6 +168,7 @@ class MainActivity : AppCompatActivity() {
         }
         addressBar.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus) {
+                closeSettings()
                 addressBar.post { addressBar.selectAll() }
             }
         }
@@ -162,6 +178,8 @@ class MainActivity : AppCompatActivity() {
         val startUrl = intent?.data?.toString()
         if (!startUrl.isNullOrBlank() && (startUrl.startsWith("http://") || startUrl.startsWith("https://"))) {
             createTab(startUrl)
+        } else if (boolPref("restore_tabs", false)) {
+            restoreTabs()
         } else {
             createTab(null)
         }
@@ -172,6 +190,7 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         val url = intent.data?.toString() ?: return
         if (url.startsWith("http://") || url.startsWith("https://")) {
+            closeSettings()
             if (activeTab?.isHome == true && activeTab?.webView?.canGoBack() == false) {
                 loadUrl(activeTab!!, url)
             } else {
@@ -181,21 +200,31 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onBackPressed() {
+        if (settingsVisible) {
+            closeSettings()
+            return
+        }
         val tab = activeTab
         val wv = tab?.webView
         if (wv != null && wv.canGoBack()) {
             wv.goBack()
             return
         }
-        if (tab != null && !tab.isHome) {
-            goHomeActive()
-            return
-        }
         super.onBackPressed()
     }
 
+    override fun onPause() {
+        saveTabs()
+        super.onPause()
+    }
+
     override fun onDestroy() {
-        if (anonMode) clearBrowsingData()
+        if (boolPref("anon_mode", true) || boolPref("clear_on_exit", false)) {
+            clearBrowsingData()
+        }
+        if (boolPref("anon_mode", true)) {
+            prefs.edit().remove("saved_tabs").apply()
+        }
         for (tab in tabs) {
             try {
                 tab.webView.stopLoading()
@@ -208,20 +237,9 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun currentEngine(): Engine = engines[engineId] ?: engines.values.first()
-
-    private fun homeHtml(): String {
-        val raw = assets.open("home.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val e = currentEngine()
-        return raw
-            .replace("__ENGINE_ACTION__", TextUtils.htmlEncode(e.action))
-            .replace("__ENGINE_PARAM__", TextUtils.htmlEncode(e.param))
-            .replace("__ENGINE_NAME__", TextUtils.htmlEncode(e.name))
-    }
-
     private fun isHomeUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return true
-        return url == HOME_URL || url == "about:blank" || url.startsWith(HOME_URL)
+        return url == "about:blank" || url.startsWith("about:blank")
     }
 
     private fun normalizeInput(raw: String): String {
@@ -245,29 +263,37 @@ class MainActivity : AppCompatActivity() {
     private fun navigateInput(raw: String) {
         val url = normalizeInput(raw)
         if (url.isEmpty()) return
+        closeSettings()
         val tab = activeTab ?: createTab(null)
         loadUrl(tab, url)
+    }
+
+    private fun applyWebSettings(wv: WebView) {
+        val s = wv.settings
+        s.javaScriptEnabled = boolPref("js_enabled", true)
+        s.domStorageEnabled = true
+        s.databaseEnabled = true
+        s.setGeolocationEnabled(!boolPref("block_geo", true))
+        s.javaScriptCanOpenWindowsAutomatically = !boolPref("block_popups", true)
+        s.setSupportMultipleWindows(false)
+        s.allowFileAccess = false
+        s.allowContentAccess = false
+        s.loadsImagesAutomatically = boolPref("load_images", true)
+        s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        s.mediaPlaybackRequiresUserGesture = !boolPref("autoplay_media", false)
+        s.cacheMode = WebSettings.LOAD_DEFAULT
+        s.textZoom = intPref("text_zoom", 100)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try { s.safeBrowsingEnabled = false } catch (_: Exception) {}
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView(tab: BrowserTab) {
         val wv = tab.webView
         val s = wv.settings
-        s.javaScriptEnabled = true
-        s.domStorageEnabled = true
-        s.databaseEnabled = true
-        s.setGeolocationEnabled(false)
-        s.javaScriptCanOpenWindowsAutomatically = false
-        s.setSupportMultipleWindows(false)
-        s.allowFileAccess = false
-        s.allowContentAccess = false
-        s.loadsImagesAutomatically = true
-        s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        s.mediaPlaybackRequiresUserGesture = true
-        s.cacheMode = WebSettings.LOAD_DEFAULT
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            try { s.safeBrowsingEnabled = false } catch (_: Exception) {}
-        }
+        wv.setBackgroundColor(BG)
+        applyWebSettings(wv)
         val defaultUa = s.userAgentString ?: ""
         var ua = defaultUa.replace("; wv", "").replace(Regex("Version/\\d+(\\.\\d+)*\\s*"), "")
         if (!ua.contains("Mobile")) ua += " Mobile"
@@ -275,7 +301,7 @@ class MainActivity : AppCompatActivity() {
 
         val cm = CookieManager.getInstance()
         cm.setAcceptCookie(true)
-        cm.setAcceptThirdPartyCookies(wv, false)
+        try { cm.setAcceptThirdPartyCookies(wv, !boolPref("block_third_party_cookies", true)) } catch (_: Exception) {}
 
         wv.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -292,10 +318,10 @@ class MainActivity : AppCompatActivity() {
                 val uri = request?.url ?: return super.shouldInterceptRequest(view, request)
                 if (uri.scheme == "http" || uri.scheme == "https") {
                     val host = uri.host?.lowercase() ?: return super.shouldInterceptRequest(view, request)
-                    val local = host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "gobrowser.home"
+                    val local = host == "localhost" || host == "127.0.0.1" || host == "::1"
                     if (!local) {
                         requestsTotal.incrementAndGet()
-                        if (anonMode && isTrackerHost(host)) {
+                        if (boolPref("block_trackers", true) && isTrackerHost(host)) {
                             blockedTrackers.incrementAndGet()
                             return WebResourceResponse(
                                 "text/plain", "utf-8", 204, "No Content", emptyMap<String, String>(),
@@ -327,9 +353,11 @@ class MainActivity : AppCompatActivity() {
                 t.refresh.isRefreshing = false
                 progressBar.visibility = View.GONE
                 if (t === activeTab) { updateAddressForActive(); updateNavButtons() }
-                if (anonMode && !t.isHome && !url.isNullOrBlank()) {
-                    view?.evaluateJavascript(privacyJs(), null)
+                if (!t.isHome && !url.isNullOrBlank()) {
+                    val js = privacyJs()
+                    if (js.isNotEmpty()) view?.evaluateJavascript(js, null)
                 }
+                saveTabs()
             }
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
@@ -345,6 +373,10 @@ class MainActivity : AppCompatActivity() {
 
         wv.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                if (!boolPref("show_progress", true)) {
+                    progressBar.visibility = View.GONE
+                    return
+                }
                 progressBar.progress = newProgress
                 progressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
             }
@@ -355,7 +387,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) {
-                callback?.invoke(origin, false, false)
+                callback?.invoke(origin, !boolPref("block_geo", true), false)
             }
 
             override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
@@ -373,19 +405,21 @@ class MainActivity : AppCompatActivity() {
     private fun isTrackerHost(host: String): Boolean =
         TRACKER_DOMAINS.any { host == it || host.endsWith(".$it") }
 
-    private fun privacyJs(): String = """
-        (function(){try{
-          if(window.__gbPrivacy)return; window.__gbPrivacy=1;
-          var N=window.RTCPeerConnection;
-          if(N){
-            var W=function(c,d){var cfg=Object.assign({},c||{});cfg.iceTransportPolicy='relay';return new N(cfg,d)};
-            W.prototype=N.prototype; try{Object.setPrototypeOf(W,N)}catch(e){} try{window.RTCPeerConnection=W}catch(e){}
-          }
-          if(window.webkitRTCPeerConnection){try{window.webkitRTCPeerConnection=undefined}catch(e){}}
-          try{var m=document.createElement('meta');m.name='referrer';m.content='no-referrer';(document.head||document.documentElement).appendChild(m)}catch(e){}
-          try{Object.defineProperty(navigator,'doNotTrack',{get:function(){return '1'},configurable:true})}catch(e){}
-        }catch(e){}})();
-    """.trimIndent()
+    private fun privacyJs(): String {
+        val rtc = boolPref("rtc_guard", true)
+        val dnt = boolPref("dnt", true)
+        if (!rtc && !dnt) return ""
+        val sb = StringBuilder()
+        sb.append("(function(){try{if(window.__gbPrivacy)return;window.__gbPrivacy=1;")
+        if (rtc) {
+            sb.append("var N=window.RTCPeerConnection;if(N){var W=function(c,d){var cfg=Object.assign({},c||{});cfg.iceTransportPolicy='relay';return new N(cfg,d)};W.prototype=N.prototype;try{Object.setPrototypeOf(W,N)}catch(e){}try{window.RTCPeerConnection=W}catch(e){}}try{window.webkitRTCPeerConnection=undefined}catch(e){}")
+        }
+        if (dnt) {
+            sb.append("try{var m=document.createElement('meta');m.name='referrer';m.content='no-referrer';(document.head||document.documentElement).appendChild(m)}catch(e){}try{Object.defineProperty(navigator,'doNotTrack',{get:function(){return '1'},configurable:true})}catch(e){}")
+        }
+        sb.append("}catch(e){}})();")
+        return sb.toString()
+    }
 
     private fun errorPage(url: String, description: String): String {
         val u = TextUtils.htmlEncode(url)
@@ -394,14 +428,14 @@ class MainActivity : AppCompatActivity() {
             <!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width,initial-scale=1">
             <style>
-            body{margin:0;padding:36px 20px;background:#030806;color:#d8ffe9;font-family:ui-monospace,monospace}
-            h1{color:#00ff7f;font-size:20px}
-            p{font-size:13px;line-height:1.6;color:#6fb893;word-break:break-all}
-            a{display:inline-block;margin-top:16px;padding:12px 16px;border:1px solid #00ff7f;border-radius:10px;color:#00ff7f;text-decoration:none}
+            body{margin:0;padding:36px 20px;background:#0e1116;color:#e6ebf2;font-family:ui-monospace,monospace}
+            h1{color:#6fc3a0;font-size:18px;font-weight:600}
+            p{font-size:13px;line-height:1.6;color:#8b95a6;word-break:break-all}
+            a{display:inline-block;margin-top:16px;padding:11px 16px;border:1px solid #2a3342;border-radius:10px;color:#6fc3a0;text-decoration:none;background:#1b2230}
             </style></head><body>
-            <h1>[ ошибка сети ]</h1>
+            <h1>Ошибка сети</h1>
             <p>$d</p><p>$u</p>
-            <a href="$u">повторить</a>
+            <a href="$u">Повторить</a>
             </body></html>
         """.trimIndent()
     }
@@ -411,6 +445,7 @@ class MainActivity : AppCompatActivity() {
         val refresh = SwipeRefreshLayout(this)
         refresh.setColorSchemeColors(ACCENT)
         refresh.setProgressBackgroundColorSchemeColor(SURFACE)
+        refresh.isEnabled = boolPref("swipe_refresh", true)
         val wvParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         )
@@ -419,10 +454,9 @@ class MainActivity : AppCompatActivity() {
         configureWebView(tab)
         refresh.setOnRefreshListener {
             if (tab.isHome) {
-                loadHome(tab)
                 refresh.isRefreshing = false
             } else {
-                wv.reload()
+                if (boolPref("swipe_refresh", true)) wv.reload()
             }
         }
         tabs.add(tab)
@@ -431,7 +465,7 @@ class MainActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         if (makeActive) selectTab(tab)
-        if (url.isNullOrBlank()) loadHome(tab) else loadUrl(tab, normalizeInput(url))
+        if (url.isNullOrBlank()) loadBlank(tab) else loadUrl(tab, normalizeInput(url))
         updateTabsUi()
         return tab
     }
@@ -466,13 +500,14 @@ class MainActivity : AppCompatActivity() {
         } else {
             updateTabsUi()
         }
+        saveTabs()
     }
 
-    private fun loadHome(tab: BrowserTab) {
+    private fun loadBlank(tab: BrowserTab) {
         tab.isHome = true
         tab.url = ""
         tab.title = "Новая вкладка"
-        tab.webView.loadDataWithBaseURL(HOME_URL, homeHtml(), "text/html", "utf-8", null)
+        tab.webView.loadUrl("about:blank")
         if (tab === activeTab) {
             updateAddressForActive()
             updateNavButtons()
@@ -493,15 +528,9 @@ class MainActivity : AppCompatActivity() {
         updateTabsUi()
     }
 
-    private fun goHomeActive() {
-        val tab = activeTab ?: createTab(null)
-        loadHome(tab)
-        hideKeyboard()
-    }
-
     private fun reloadActive() {
         val tab = activeTab ?: return
-        if (tab.isHome) loadHome(tab) else tab.webView.reload()
+        if (tab.isHome) loadBlank(tab) else tab.webView.reload()
     }
 
     private fun updateAddressForActive() {
@@ -525,27 +554,35 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateAnonBadge() {
-        anonBadge.text = if (anonMode) "[ анонимен ]" else "[ обычный ]"
-        anonBadge.setTextColor(if (anonMode) ACCENT else MUTED)
+        val show = boolPref("show_anon_badge", true)
+        anonBadge.visibility = if (show) View.VISIBLE else View.GONE
+        val anon = boolPref("anon_mode", true)
+        anonBadge.text = if (anon) "анонимно" else "обычный"
+        anonBadge.setTextColor(if (anon) ACCENT else MUTED)
     }
 
     private fun toggleAnonMode() {
-        anonMode = !anonMode
-        prefs.edit().putBoolean("anon_mode", anonMode).apply()
+        val next = !boolPref("anon_mode", true)
+        prefs.edit().putBoolean("anon_mode", next).apply()
         updateAnonBadge()
-        if (anonMode) {
+        if (next) {
             clearBrowsingData()
             toast("Анонимный режим включён · данные очищены")
         } else {
             toast("Анонимный режим выключен")
         }
+        if (settingsVisible) renderSettings()
     }
 
-    private fun clearBrowsingData() {
+    private fun clearCookies() {
         try {
             CookieManager.getInstance().removeAllCookies(null)
             CookieManager.getInstance().flush()
         } catch (_: Exception) {}
+    }
+
+    private fun clearBrowsingData() {
+        clearCookies()
         try { WebStorage.getInstance().deleteAllData() } catch (_: Exception) {}
         try {
             WebViewDatabase.getInstance(this).clearFormData()
@@ -559,6 +596,51 @@ class MainActivity : AppCompatActivity() {
         }
         blockedTrackers.set(0)
         requestsTotal.set(0)
+    }
+
+    private fun saveTabs() {
+        if (!boolPref("restore_tabs", false)) return
+        if (boolPref("anon_mode", true)) return
+        val arr = JSONArray()
+        for (t in tabs) {
+            if (!t.isHome && (t.url.startsWith("http://") || t.url.startsWith("https://"))) arr.put(t.url)
+        }
+        prefs.edit().putString("saved_tabs", arr.toString()).apply()
+    }
+
+    private fun restoreTabs() {
+        val raw = prefs.getString("saved_tabs", null)
+        if (raw.isNullOrBlank()) {
+            createTab(null)
+            return
+        }
+        var restored = 0
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val u = arr.optString(i)
+                if (u.startsWith("http://") || u.startsWith("https://")) {
+                    createTab(u)
+                    restored++
+                }
+            }
+        } catch (_: Exception) {}
+        if (restored == 0 || tabs.isEmpty()) {
+            createTab(null)
+        } else {
+            activeTab?.let { selectTab(it) }
+        }
+    }
+
+    private fun applySettingsToAllTabs() {
+        for (t in tabs) {
+            try {
+                applyWebSettings(t.webView)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(t.webView, !boolPref("block_third_party_cookies", true))
+                t.refresh.isEnabled = boolPref("swipe_refresh", true)
+            } catch (_: Exception) {}
+        }
+        updateAnonBadge()
     }
 
     private fun hideKeyboard() {
@@ -580,20 +662,20 @@ class MainActivity : AppCompatActivity() {
         tv.textSize = 14f
         tv.typeface = Typeface.MONOSPACE
         tv.setTextColor(color)
-        tv.setPadding(dp(10), dp(13), dp(10), dp(13))
+        tv.setPadding(dp(12), dp(13), dp(12), dp(13))
         tv.background = ContextCompat.getDrawable(this, R.drawable.bg_menu_item)
         tv.isClickable = onClick != null
         tv.isFocusable = onClick != null
         if (onClick != null) tv.setOnClickListener { onClick() }
         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        lp.topMargin = dp(3)
+        lp.topMargin = dp(4)
         root.addView(tv, lp)
         return tv
     }
 
     private fun divider(root: LinearLayout) {
         val v = View(this)
-        v.setBackgroundColor(Color.parseColor("#2600ff7f"))
+        v.setBackgroundColor(Color.parseColor("#222b38"))
         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
         lp.topMargin = dp(8); lp.bottomMargin = dp(8)
         root.addView(v, lp)
@@ -632,15 +714,210 @@ class MainActivity : AppCompatActivity() {
         fun dismiss() { try { dialog.dismiss() } catch (_: Exception) {} }
     }
 
+    private fun openSettings() {
+        settingsVisible = true
+        settingsScreen.visibility = View.VISIBLE
+        progressBar.visibility = View.GONE
+        hideKeyboard()
+        renderSettings()
+        settingsScroll.scrollTo(0, 0)
+    }
+
+    private fun closeSettings() {
+        if (!settingsVisible) return
+        settingsVisible = false
+        settingsScreen.visibility = View.GONE
+        updateAnonBadge()
+    }
+
+    private fun section(root: LinearLayout, title: String) {
+        val tv = TextView(this)
+        tv.text = title
+        tv.textSize = 11f
+        tv.typeface = Typeface.MONOSPACE
+        tv.setTextColor(MUTED)
+        tv.setPadding(dp(4), dp(16), dp(4), dp(4))
+        root.addView(tv)
+    }
+
+    private fun rowBox(root: LinearLayout): LinearLayout {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(dp(12), dp(10), dp(10), dp(10))
+        row.background = ContextCompat.getDrawable(this, R.drawable.bg_menu_item)
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.topMargin = dp(5)
+        root.addView(row, lp)
+        return row
+    }
+
+    private fun rowTexts(row: LinearLayout, title: String, desc: String?): LinearLayout {
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        val t = TextView(this)
+        t.text = title
+        t.textSize = 14f
+        t.typeface = Typeface.MONOSPACE
+        t.setTextColor(TEXT)
+        col.addView(t)
+        if (!desc.isNullOrBlank()) {
+            val d = TextView(this)
+            d.text = desc
+            d.textSize = 11f
+            d.typeface = Typeface.MONOSPACE
+            d.setTextColor(MUTED)
+            d.setPadding(0, dp(2), 0, 0)
+            col.addView(d)
+        }
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        return col
+    }
+
+    private fun addSwitch(
+        root: LinearLayout,
+        title: String,
+        desc: String,
+        key: String,
+        def: Boolean,
+        onChange: ((Boolean) -> Unit)? = null
+    ) {
+        val row = rowBox(root)
+        rowTexts(row, title, desc)
+        val sw = SwitchCompat(this)
+        sw.isChecked = boolPref(key, def)
+        sw.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean(key, checked).apply()
+            applySettingsToAllTabs()
+            if (key == "anon_mode" && checked) clearBrowsingData()
+            if (key == "anon_mode") {
+                updateAnonBadge()
+                toast(if (checked) "Анонимный режим включён · данные очищены" else "Анонимный режим выключен")
+            }
+            if (key == "restore_tabs" && !checked) prefs.edit().remove("saved_tabs").apply()
+            onChange?.invoke(checked)
+        }
+        row.addView(sw)
+    }
+
+    private fun addChoice(root: LinearLayout, title: String, value: String, onClick: () -> Unit) {
+        val row = rowBox(root)
+        rowTexts(row, title, null)
+        val v = TextView(this)
+        v.text = value
+        v.textSize = 13f
+        v.typeface = Typeface.MONOSPACE
+        v.setTextColor(ACCENT)
+        v.setPadding(dp(10), 0, dp(4), 0)
+        row.addView(v)
+        val arrow = TextView(this)
+        arrow.text = "›"
+        arrow.textSize = 18f
+        arrow.setTextColor(MUTED)
+        row.addView(arrow)
+        row.isClickable = true
+        row.setOnClickListener { onClick() }
+    }
+
+    private fun addAction(root: LinearLayout, title: String, color: Int = ACCENT, onClick: () -> Unit) {
+        menuButton(root, title, color, onClick)
+    }
+
+    private fun addInfo(root: LinearLayout, title: String, value: String) {
+        val row = rowBox(root)
+        rowTexts(row, title, null)
+        val v = TextView(this)
+        v.text = value
+        v.textSize = 12f
+        v.typeface = Typeface.MONOSPACE
+        v.setTextColor(MUTED)
+        row.addView(v)
+    }
+
+    private fun renderSettings() {
+        settingsContent.removeAllViews()
+
+        section(settingsContent, "ПРИВАТНОСТЬ")
+        addSwitch(settingsContent, "Анонимный режим", "Блокировка и очистка данных при включении и выходе", "anon_mode", true)
+        addSwitch(settingsContent, "Блокировка трекеров", "Реклама, аналитика и трекеры не загружаются", "block_trackers", true)
+        addSwitch(settingsContent, "Запрещать сторонние cookies", "Cookies только для текущего сайта", "block_third_party_cookies", true)
+        addSwitch(settingsContent, "Защита WebRTC", "Скрывает локальный IP при WebRTC-запросах", "rtc_guard", true)
+        addSwitch(settingsContent, "Do Not Track", "Отправляет сигнал DNT и no-referrer", "dnt", true)
+        addSwitch(settingsContent, "Запрещать геолокацию", "Сайты не смогут запросить ваше местоположение", "block_geo", true)
+        addSwitch(settingsContent, "Очистка данных при выходе", "Удалять cookies и кэш при закрытии браузера", "clear_on_exit", false)
+
+        section(settingsContent, "БРАУЗЕР")
+        addChoice(settingsContent, "Поисковик", currentEngine().name) { showEngineDialog() }
+        addSwitch(settingsContent, "JavaScript", "Выполнять скрипты на сайтах", "js_enabled", true)
+        addSwitch(settingsContent, "Загружать изображения", "Отключение экономит трафик", "load_images", true)
+        addSwitch(settingsContent, "Блокировать всплывающие окна", "Запрещать сайтам открывать новые окна", "block_popups", true)
+        addSwitch(settingsContent, "Автовоспроизведение", "Видео и звук запускаются без нажатия", "autoplay_media", false)
+        addChoice(settingsContent, "Масштаб текста", "${intPref("text_zoom", 100)}%") { showTextZoomDialog() }
+        addSwitch(settingsContent, "Свайп-обновление", "Обновлять страницу жестом сверху вниз", "swipe_refresh", true)
+        addSwitch(settingsContent, "Восстанавливать вкладки", "Открывать прежние вкладки после запуска", "restore_tabs", false)
+
+        section(settingsContent, "ИНТЕРФЕЙС")
+        addSwitch(settingsContent, "Бейдж анонимности", "Показывать индикатор рядом с адресной строкой", "show_anon_badge", true)
+        addSwitch(settingsContent, "Прогресс-бар", "Тонкая полоса загрузки сверху", "show_progress", true)
+
+        section(settingsContent, "ДАННЫЕ")
+        addInfo(settingsContent, "Заблокировано трекеров", blockedTrackers.get().toString())
+        addInfo(settingsContent, "Обработано запросов", requestsTotal.get().toString())
+        addAction(settingsContent, "Очистить cookies", TEXT) {
+            clearCookies()
+            toast("Cookies очищены")
+        }
+        addAction(settingsContent, "Очистить кэш", TEXT) {
+            for (t in tabs) {
+                try { t.webView.clearCache(true) } catch (_: Exception) {}
+            }
+            toast("Кэш очищен")
+        }
+        addAction(settingsContent, "Очистить все данные", RED) {
+            clearBrowsingData()
+            prefs.edit().remove("saved_tabs").apply()
+            renderSettings()
+            toast("Все данные очищены")
+        }
+        addAction(settingsContent, "Сбросить настройки", RED) {
+            prefs.edit().clear().apply()
+            engineId = "ddg-lite"
+            applySettingsToAllTabs()
+            updateAnonBadge()
+            renderSettings()
+            toast("Настройки сброшены")
+        }
+
+        section(settingsContent, "О БРАУЗЕРЕ")
+        addInfo(settingsContent, "Go Browser Mobile", "1.1.0")
+        addInfo(settingsContent, "Режим", "быстр / анонимен")
+    }
+
+    private fun showTextZoomDialog() {
+        val values = listOf(80, 90, 100, 110, 120, 130)
+        showCustomDialog("Масштаб текста") { root, h ->
+            val current = intPref("text_zoom", 100)
+            for (v in values) {
+                val mark = if (v == current) "  [x]" else ""
+                menuButton(root, "$v%$mark", if (v == current) ACCENT else TEXT) {
+                    prefs.edit().putInt("text_zoom", v).apply()
+                    applySettingsToAllTabs()
+                    h.dismiss()
+                    if (settingsVisible) renderSettings()
+                }
+            }
+        }
+    }
+
     private fun showMenu() {
-        val handle = showCustomDialog("[ меню ]") { root, h ->
-            menuButton(root, "[ новая вкладка ]") { h.dismiss(); createTab(null) }
-            menuButton(root, "[ вкладки (${tabs.size}) ]") { h.dismiss(); showTabsDialog() }
-            menuButton(root, "[ обновить ]") { h.dismiss(); reloadActive() }
-            menuButton(root, "[ на главную ]") { h.dismiss(); goHomeActive() }
+        val handle = showCustomDialog("меню") { root, h ->
+            menuButton(root, "новая вкладка") { h.dismiss(); createTab(null) }
+            menuButton(root, "вкладки (${tabs.size})") { h.dismiss(); showTabsDialog() }
+            menuButton(root, "обновить") { h.dismiss(); reloadActive() }
+            menuButton(root, "настройки") { h.dismiss(); openSettings() }
             divider(root)
-            menuButton(root, "анонимный режим: ${if (anonMode) "вкл [x]" else "выкл [ ]"}") {
-                h.dismiss(); toggleAnonMode(); showMenu()
+            menuButton(root, "анонимный режим: ${if (boolPref("anon_mode", true)) "вкл [x]" else "выкл [ ]"}") {
+                h.dismiss(); toggleAnonMode()
             }
             menuButton(root, "поисковик: ${currentEngine().name} ›") {
                 h.dismiss(); showEngineDialog()
@@ -649,23 +926,23 @@ class MainActivity : AppCompatActivity() {
                 h.dismiss(); clearBrowsingData(); toast("Данные очищены")
             }
             divider(root)
-            menuButton(root, "[+] заблокировано трекеров: ${blockedTrackers.get()}", MUTED)
-            menuButton(root, "[+] запросов обработано: ${requestsTotal.get()}", MUTED)
+            menuButton(root, "заблокировано трекеров: ${blockedTrackers.get()}", MUTED)
+            menuButton(root, "запросов обработано: ${requestsTotal.get()}", MUTED)
             divider(root)
-            menuButton(root, "Go Browser Mobile 1.0.0", MUTED)
+            menuButton(root, "Go Browser Mobile 1.1.0", MUTED)
             menuButton(root, "быстр / анонимен", MUTED)
         }
     }
 
     private fun showEngineDialog() {
-        showCustomDialog("[ поисковик ]") { root, h ->
+        showCustomDialog("Поисковик") { root, h ->
             for (e in engines.values) {
-                val mark = if (e.id == engineId) " [x]" else ""
+                val mark = if (e.id == engineId) "  [x]" else ""
                 menuButton(root, "${e.name}$mark", if (e.id == engineId) ACCENT else TEXT) {
                     engineId = e.id
                     prefs.edit().putString("engine", e.id).apply()
                     h.dismiss()
-                    for (t in tabs) if (t.isHome) loadHome(t)
+                    if (settingsVisible) renderSettings()
                     toast("Поисковик: ${e.name}")
                 }
             }
@@ -673,12 +950,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showTabsDialog() {
-        showCustomDialog("[ вкладки ]") { root, h ->
+        showCustomDialog("Вкладки") { root, h ->
             for (tab in tabs.toList()) {
                 val row = LinearLayout(this)
                 row.orientation = LinearLayout.HORIZONTAL
                 row.gravity = Gravity.CENTER_VERTICAL
-                row.setPadding(dp(8), dp(9), dp(6), dp(9))
+                row.setPadding(dp(10), dp(10), dp(6), dp(10))
                 row.background = ContextCompat.getDrawable(this, R.drawable.bg_menu_item)
                 val info = LinearLayout(this)
                 info.orientation = LinearLayout.VERTICAL
@@ -690,7 +967,7 @@ class MainActivity : AppCompatActivity() {
                 title.maxLines = 1
                 title.ellipsize = TextUtils.TruncateAt.END
                 val sub = TextView(this)
-                sub.text = if (tab.isHome) "Go Browser — стартовая" else tab.url
+                sub.text = if (tab.isHome) "Новая вкладка" else tab.url
                 sub.textSize = 10.5f
                 sub.typeface = Typeface.MONOSPACE
                 sub.setTextColor(MUTED)
@@ -722,7 +999,7 @@ class MainActivity : AppCompatActivity() {
                 root.addView(row, lp)
             }
             divider(root)
-            menuButton(root, "[ + новая вкладка ]", ACCENT) {
+            menuButton(root, "+ новая вкладка", ACCENT) {
                 h.dismiss(); createTab(null)
             }
         }
