@@ -9,6 +9,9 @@ import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
@@ -40,9 +43,22 @@ import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import org.json.JSONArray
+import org.json.JSONTokener
 import java.io.ByteArrayInputStream
+import java.net.SocketTimeoutException
+import java.net.URL
 import java.net.URLEncoder
+import java.security.KeyStore
+import java.security.SecureRandom
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 
 class MainActivity : AppCompatActivity() {
 
@@ -106,6 +122,18 @@ class MainActivity : AppCompatActivity() {
 
     private val prefs by lazy { getSharedPreferences("gobrowser", Context.MODE_PRIVATE) }
     private var engineId: String = "ddg-lite"
+
+    // ИИ-помощник GigaChat-2-Max
+    private lateinit var aiPanel: LinearLayout
+    private lateinit var aiChat: LinearLayout
+    private lateinit var aiScroll: ScrollView
+    private lateinit var aiInput: EditText
+    private var aiBusy = false
+    private val aiHistory = mutableListOf<Pair<String, String>>()
+    @Volatile private var gigaToken: String = ""
+    @Volatile private var gigaTokenExp: Long = 0L
+    private val aiUi = Handler(Looper.getMainLooper())
+    private val aiSsl: SSLContext by lazy { buildAiSsl() }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
 
@@ -174,6 +202,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         updateAnonBadge()
+        initAi()
 
         val startUrl = intent?.data?.toString()
         if (!startUrl.isNullOrBlank() && (startUrl.startsWith("http://") || startUrl.startsWith("https://"))) {
@@ -200,6 +229,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onBackPressed() {
+        if (::aiPanel.isInitialized && aiPanel.visibility == View.VISIBLE) {
+            closeAiPanel()
+            return
+        }
         if (settingsVisible) {
             closeSettings()
             return
@@ -715,6 +748,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openSettings() {
+        if (::aiPanel.isInitialized) aiPanel.visibility = View.GONE
         settingsVisible = true
         settingsScreen.visibility = View.VISIBLE
         progressBar.visibility = View.GONE
@@ -929,8 +963,8 @@ class MainActivity : AppCompatActivity() {
             menuButton(root, "заблокировано трекеров: ${blockedTrackers.get()}", MUTED)
             menuButton(root, "запросов обработано: ${requestsTotal.get()}", MUTED)
             divider(root)
-            menuButton(root, "Go Browser Mobile 1.1.0", MUTED)
-            menuButton(root, "быстр / анонимен", MUTED)
+            menuButton(root, "Go Browser Mobile 1.2.0", MUTED)
+            menuButton(root, "быстр / анонимен / с ИИ", MUTED)
         }
     }
 
@@ -1001,6 +1035,359 @@ class MainActivity : AppCompatActivity() {
             divider(root)
             menuButton(root, "+ новая вкладка", ACCENT) {
                 h.dismiss(); createTab(null)
+            }
+        }
+    }
+
+    // ---------- ИИ-помощник GigaChat-2-Max ----------
+    private fun initAi() {
+        aiPanel = findViewById(R.id.aiPanel)
+        aiChat = findViewById(R.id.aiChat)
+        aiScroll = findViewById(R.id.aiScroll)
+        aiInput = findViewById(R.id.aiInput)
+        findViewById<TextView>(R.id.aiOpenBtn).setOnClickListener {
+            closeSettings()
+            showAiPanel()
+        }
+        findViewById<TextView>(R.id.aiClose).setOnClickListener { closeAiPanel() }
+        findViewById<TextView>(R.id.aiKeyBtn).setOnClickListener { showAiKeyDialog() }
+        findViewById<TextView>(R.id.aiSend).setOnClickListener { sendAiFromInput() }
+        findViewById<TextView>(R.id.aiChipSummary).setOnClickListener {
+            askAi("Кратко перескажи текущую страницу и выдели главное.", true)
+        }
+        findViewById<TextView>(R.id.aiChipTranslate).setOnClickListener {
+            askAi("Переведи на русский язык выделенный фрагмент или текст текущей страницы (если он уже на русском — объясни смысл).", true)
+        }
+        findViewById<TextView>(R.id.aiChipExplain).setOnClickListener {
+            askAi("Объясни простыми словами, о чём эта страница, и назови главные мысли.", true)
+        }
+        aiInput.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == EditorInfo.IME_ACTION_SEND || (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && !event.isShiftPressed)) {
+                sendAiFromInput()
+                true
+            } else false
+        }
+    }
+
+    private fun showAiPanel() {
+        aiPanel.visibility = View.VISIBLE
+        progressBar.visibility = View.GONE
+        hideKeyboard()
+        if (aiChat.childCount == 0) {
+            addAiMessage("assistant", "Привет! Я — GigaChat-2-Max внутри Go Browser. Могу кратко пересказать страницу, перевести текст, объяснить тему или ответить на вопрос с учётом открытой страницы.\n\nДля ответов нужен ключ GigaChat (auth_key) — нажми «ключ» вверху и вставь его. Ключ хранится только на этом устройстве.")
+        }
+        aiScroll.post { aiScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun closeAiPanel() {
+        if (!::aiPanel.isInitialized) return
+        aiPanel.visibility = View.GONE
+        try {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(aiInput.windowToken, 0)
+        } catch (_: Exception) {}
+        aiInput.clearFocus()
+        updateAddressForActive()
+    }
+
+    private fun addAiMessage(role: String, text: String) {
+        val tv = TextView(this)
+        tv.text = text
+        tv.textSize = 13.5f
+        tv.typeface = Typeface.MONOSPACE
+        tv.setTextColor(if (role == "user") TEXT else ACCENT)
+        tv.setTextIsSelectable(true)
+        tv.setPadding(dp(12), dp(10), dp(12), dp(10))
+        tv.background = ContextCompat.getDrawable(this, R.drawable.bg_menu_item)
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.topMargin = dp(8)
+        aiChat.addView(tv, lp)
+        aiScroll.post { aiScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun sendAiFromInput() {
+        val text = aiInput.text.toString().trim()
+        if (text.isEmpty()) return
+        aiInput.setText("")
+        askAi(text, true)
+    }
+
+    private fun setAiBusyUi(busy: Boolean) {
+        val send = findViewById<TextView>(R.id.aiSend)
+        send.alpha = if (busy) 0.4f else 1f
+        send.isEnabled = !busy
+    }
+
+    private fun askAi(prompt: String, withPage: Boolean) {
+        if (aiBusy) {
+            toast("Подожди, GigaChat ещё отвечает")
+            return
+        }
+        if (prefs.getString("gigachat_key", "").isNullOrBlank()) {
+            toast("Сначала укажи ключ GigaChat (кнопка «ключ»)")
+            showAiKeyDialog()
+            return
+        }
+        addAiMessage("user", prompt)
+        aiHistory.add("user" to prompt)
+        aiBusy = true
+        setAiBusyUi(true)
+        val tab = activeTab
+        if (!withPage || tab == null || tab.isHome) {
+            runAiRequest("")
+            return
+        }
+        val js = """(function(){try{var s=window.getSelection?String(window.getSelection()):'';var t=(document.body&&document.body.innerText)||'';return JSON.stringify({title:document.title||'',sel:s.slice(0,1500),text:t.replace(/\s+/g,' ').slice(0,6000)});}catch(e){return '{}';}})()"""
+        try {
+            tab.webView.evaluateJavascript(js) { raw ->
+                var ctx = ""
+                try {
+                    val decoded = JSONTokener(raw ?: "{}").nextValue()
+                    val obj = JSONObject(if (decoded is String) decoded else "{}")
+                    val title = obj.optString("title")
+                    val sel = obj.optString("sel").trim()
+                    val body = obj.optString("text").trim()
+                    val sb = StringBuilder()
+                    sb.append("Страница: ").append(tab.title.ifBlank { title.ifBlank { "без названия" } }).append("\n")
+                    sb.append("URL: ").append(tab.url).append("\n")
+                    if (sel.isNotEmpty()) sb.append("Выделено пользователем: ").append(sel).append("\n")
+                    if (body.isNotEmpty()) sb.append("Текст страницы: ").append(body)
+                    ctx = sb.toString()
+                } catch (_: Exception) {}
+                val context = if (ctx.isNotBlank()) ctx else "Страница: ${tab.title}\nURL: ${tab.url}"
+                runAiRequest(context)
+            }
+        } catch (_: Exception) {
+            runAiRequest("")
+        }
+    }
+
+    private fun runAiRequest(pageContext: String) {
+        val key = prefs.getString("gigachat_key", "") ?: ""
+        val scope = (prefs.getString("gigachat_scope", "") ?: "").ifBlank { "GIGACHAT_API_PERS" }
+        val model = (prefs.getString("gigachat_model", "") ?: "").ifBlank { "GigaChat-2-Max" }
+        val history = aiHistory.toList()
+        Thread {
+            try {
+                val answer = gigaChatComplete(key, scope, model, pageContext, history)
+                aiUi.post {
+                    if (isFinishing || isDestroyed) return@post
+                    aiHistory.add("assistant" to answer)
+                    addAiMessage("assistant", answer)
+                    aiBusy = false
+                    setAiBusyUi(false)
+                }
+            } catch (e: Exception) {
+                aiUi.post {
+                    if (isFinishing || isDestroyed) return@post
+                    if (aiHistory.isNotEmpty() && aiHistory.last().first == "user") aiHistory.removeAt(aiHistory.size - 1)
+                    addAiMessage("assistant", "Не получилось: ${friendlyAiError(e)}")
+                    aiBusy = false
+                    setAiBusyUi(false)
+                }
+            }
+        }.start()
+    }
+
+    private fun friendlyAiError(e: Exception): String {
+        val m = e.message ?: return "ошибка сети"
+        if (m.contains("временно ограничил", true) || m.contains("429")) return "GigaChat временно ограничил частоту запросов. Подожди пару секунд и попробуй снова."
+        return m
+    }
+
+    private fun gigaChatComplete(key: String, scope: String, model: String, pageContext: String, history: List<Pair<String, String>>): String {
+        val sys = StringBuilder()
+        sys.append("Ты — ИИ-помощник GigaChat-2-Max (модель GigaChat-2-Max от Сбера) внутри мобильного браузера Go Browser. Отвечай по-русски, кратко и по делу, помогай с текстом страницы: пересказ, перевод, объяснение, вопросы. Не выдумывай факты, которых нет в тексте.\n")
+        if (pageContext.isNotBlank()) sys.append("\nКонтекст открытой страницы:\n").append(pageContext.take(9000))
+        val body = JSONObject()
+        body.put("model", model)
+        val arr = JSONArray()
+        arr.put(JSONObject().put("role", "system").put("content", sys.toString()))
+        for ((role, content) in history.takeLast(12)) {
+            arr.put(JSONObject().put("role", role).put("content", content))
+        }
+        body.put("messages", arr)
+        body.put("temperature", 0.35)
+        body.put("max_tokens", 2000)
+        val chatUrl = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions"
+        var token = ensureGigaToken(key, scope, false)
+        var res = aiHttp(chatUrl, "POST",
+            mapOf("Authorization" to "Bearer $token", "Content-Type" to "application/json", "Accept" to "application/json"),
+            body.toString())
+        if (res.first == 401 || res.first == 403) {
+            token = ensureGigaToken(key, scope, true)
+            res = aiHttp(chatUrl, "POST",
+                mapOf("Authorization" to "Bearer $token", "Content-Type" to "application/json", "Accept" to "application/json"),
+                body.toString())
+        }
+        if (res.first == 429 || res.first >= 500) {
+            try { Thread.sleep(2000) } catch (_: InterruptedException) {}
+            res = aiHttp(chatUrl, "POST",
+                mapOf("Authorization" to "Bearer $token", "Content-Type" to "application/json", "Accept" to "application/json"),
+                body.toString())
+        }
+        val (code, text) = res
+        if (code !in 200..299) {
+            if (code == 429) throw Exception("GigaChat временно ограничил частоту запросов")
+            val msg = try { JSONObject(text).optString("message").ifBlank { "HTTP $code" } } catch (_: Exception) { "HTTP $code" }
+            throw Exception(msg)
+        }
+        val root = JSONObject(text)
+        val choices = root.optJSONArray("choices")
+        val content = choices?.optJSONObject(0)?.optJSONObject("message")?.optString("content") ?: ""
+        if (content.isBlank()) throw Exception("GigaChat вернул пустой ответ")
+        return content
+    }
+
+    @Synchronized
+    private fun ensureGigaToken(key: String, scope: String, force: Boolean): String {
+        if (!force && gigaToken.isNotBlank() && System.currentTimeMillis() < gigaTokenExp - 60000) return gigaToken
+        val form = "scope=" + URLEncoder.encode(scope, "UTF-8")
+        val res = aiHttp("https://ngw.devices.sberbank.ru:9443/api/v2/oauth", "POST",
+            mapOf(
+                "Authorization" to "Basic $key",
+                "RqUID" to UUID.randomUUID().toString(),
+                "Content-Type" to "application/x-www-form-urlencoded",
+                "Accept" to "application/json"
+            ),
+            form)
+        if (res.first !in 200..299) {
+            val msg = try { JSONObject(res.second).optString("message").ifBlank { "HTTP ${res.first}" } } catch (_: Exception) { "HTTP ${res.first}" }
+            throw Exception("GigaChat OAuth: $msg")
+        }
+        val obj = JSONObject(res.second)
+        val tok = obj.optString("access_token")
+        if (tok.isBlank()) throw Exception("GigaChat OAuth: пустой токен")
+        gigaToken = tok
+        val exp = obj.optLong("expires_at", 0L)
+        gigaTokenExp = if (exp > 0) exp else System.currentTimeMillis() + 25 * 60000L
+        return tok
+    }
+
+    private fun aiHttp(url: String, method: String, headers: Map<String, String>, body: String?): Pair<Int, String> {
+        var conn: HttpsURLConnection? = null
+        try {
+            val c = URL(url).openConnection() as HttpsURLConnection
+            conn = c
+            c.sslSocketFactory = aiSsl.socketFactory
+            c.connectTimeout = 30000
+            c.readTimeout = 90000
+            c.requestMethod = method
+            c.instanceFollowRedirects = false
+            for ((k, v) in headers) c.setRequestProperty(k, v)
+            if (body != null) {
+                c.doOutput = true
+                c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            return Pair(code, text)
+        } catch (e: SSLHandshakeException) {
+            throw Exception("Не удалось проверить сертификат GigaChat: ${e.message ?: "SSL ошибка"}")
+        } catch (e: SocketTimeoutException) {
+            throw Exception("GigaChat не ответил вовремя. Попробуй ещё раз")
+        } catch (e: Exception) {
+            throw Exception(e.message ?: "ошибка сети")
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) {}
+        }
+    }
+
+    private fun buildAiSsl(): SSLContext {
+        val ks = KeyStore.getInstance(KeyStore.getDefaultType())
+        ks.load(null, null)
+        val cf = CertificateFactory.getInstance("X.509")
+        for (name in listOf("russian_trusted_root_ca.pem", "russian_trusted_sub_ca.pem", "russian_trusted_sub_ca_2024.pem")) {
+            try {
+                assets.open("certs/$name").use { input ->
+                    val cert = cf.generateCertificate(input) as X509Certificate
+                    ks.setCertificateEntry(name, cert)
+                }
+            } catch (_: Exception) {}
+        }
+        val tmfExtra = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        tmfExtra.init(ks)
+        val extra = tmfExtra.trustManagers.filterIsInstance<X509TrustManager>().firstOrNull()
+        val tmfSys = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        tmfSys.init(null as KeyStore?)
+        val system = tmfSys.trustManagers.filterIsInstance<X509TrustManager>().first()
+        val ctx = SSLContext.getInstance("TLS")
+        if (extra != null) ctx.init(null, arrayOf(MultiTrust(system, extra)), SecureRandom()) else ctx.init(null, null, SecureRandom())
+        return ctx
+    }
+
+    private class MultiTrust(
+        private val system: X509TrustManager,
+        private val extra: X509TrustManager
+    ) : X509TrustManager {
+        override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) =
+            system.checkClientTrusted(chain, authType)
+
+        override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+            try {
+                system.checkServerTrusted(chain, authType)
+            } catch (_: Exception) {
+                extra.checkServerTrusted(chain, authType)
+            }
+        }
+
+        override fun getAcceptedIssuers(): Array<X509Certificate> =
+            system.acceptedIssuers + extra.acceptedIssuers
+    }
+
+    private fun aiField(root: LinearLayout, hint: String, value: String, password: Boolean): EditText {
+        val et = EditText(this)
+        et.hint = hint
+        et.setText(value)
+        et.textSize = 12.5f
+        et.typeface = Typeface.MONOSPACE
+        et.setTextColor(TEXT)
+        et.setHintTextColor(MUTED)
+        et.background = ContextCompat.getDrawable(this, R.drawable.bg_address)
+        et.setPadding(dp(10), dp(10), dp(10), dp(10))
+        et.inputType = if (password) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT
+        et.isSingleLine = true
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.topMargin = dp(6)
+        root.addView(et, lp)
+        return et
+    }
+
+    private fun showAiKeyDialog() {
+        showCustomDialog("Ключ GigaChat-2-Max") { root, h ->
+            val keyEt = aiField(root, "auth_key из личного кабинета GigaChat", prefs.getString("gigachat_key", "") ?: "", true)
+            val scopeEt = aiField(root, "scope", prefs.getString("gigachat_scope", "GIGACHAT_API_PERS") ?: "GIGACHAT_API_PERS", false)
+            val modelEt = aiField(root, "модель", prefs.getString("gigachat_model", "GigaChat-2-Max") ?: "GigaChat-2-Max", false)
+            val note = TextView(this)
+            note.text = "Ключ хранится только на этом устройстве и не попадает в APK. Модель по умолчанию — GigaChat-2-Max."
+            note.textSize = 10.5f
+            note.typeface = Typeface.MONOSPACE
+            note.setTextColor(MUTED)
+            note.setPadding(dp(2), dp(8), dp(2), dp(2))
+            root.addView(note)
+            menuButton(root, "сохранить", ACCENT) {
+                val k = keyEt.text.toString().trim()
+                if (k.isEmpty()) {
+                    toast("Вставь ключ auth_key")
+                    return@menuButton
+                }
+                prefs.edit()
+                    .putString("gigachat_key", k)
+                    .putString("gigachat_scope", scopeEt.text.toString().trim().ifBlank { "GIGACHAT_API_PERS" })
+                    .putString("gigachat_model", modelEt.text.toString().trim().ifBlank { "GigaChat-2-Max" })
+                    .apply()
+                gigaToken = ""
+                gigaTokenExp = 0L
+                h.dismiss()
+                toast("Ключ сохранён · модель GigaChat-2-Max")
+            }
+            menuButton(root, "убрать ключ", RED) {
+                prefs.edit().remove("gigachat_key").apply()
+                gigaToken = ""
+                gigaTokenExp = 0L
+                h.dismiss()
+                toast("Ключ удалён с устройства")
             }
         }
     }
