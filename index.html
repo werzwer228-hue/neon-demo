@@ -909,9 +909,14 @@ a:hover{color:#9dffc9}
       return;
     }
 
+    var gb = items.filter(function (item) { return item.group === "gobrowser"; });
     var api = items.filter(function (item) { return item.group === "gigachat"; });
-    var rest = items.filter(function (item) { return item.group !== "gigachat"; });
+    var rest = items.filter(function (item) { return item.group !== "gigachat" && item.group !== "gobrowser"; });
 
+    if (gb.length) {
+      listEl.appendChild(el("div", "group-label", "Go Browser — Windows · Linux · Android"));
+      gb.forEach(function (item) { listEl.appendChild(programRow(item)); });
+    }
     if (api.length) {
       listEl.appendChild(el("div", "group-label", "с GigaChat API"));
       api.forEach(function (item) { listEl.appendChild(programRow(item)); });
